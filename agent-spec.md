@@ -15,7 +15,7 @@ para qualquer empresa é uma linha genérica — o exemplo do seu segmento
 -->
 
 **Domínio:** AMS · Assistente de Manutenção Segura
-**Autor(a):** Augusto (augusto-utfpr) · **Última revisão:** 30/10/2026
+**Autor(a):** Augusto (augusto-utfpr) · **Última revisão:** 31/10/2026
 
 ---
 
@@ -106,8 +106,40 @@ Perguntas que guiam o preenchimento (uma por dimensão):
 -->
 **Quando se preenche:** no Laboratório 02, no sábado (encontro 2).
 
-[uma linha por dimensão: a classificação e a frase de
-justificativa — começando por observabilidade e determinismo]
+**Observabilidade:**
+Parcialmente observável, pois o agente não mede fatores invisíveis aos sensores, como o desgaste interno de outras peças ou o nível de fadiga do técnico.
+
+Consequência: O projeto precisa de *Estado interno; memória e contexto*
+
+**Número de agentes:**
+Multiagente, pois a decisão final e a ação são executadas pelo técnico de manutenção, cuja reação aos alertas altera diretamente o resultado (custo e segurança).
+
+Consequência: O projeto precisa de *Protocolo de comunicação e previsão do outro*
+
+**Determinismo:**
+Estocástico, pois a chamada ao modelo de linguagem pode dar respostas diferentes ou falhar, e a mesma recomendação pode levar a reações e resultados diferentes.
+
+Consequência: O projeto precisa de *Valor esperado, nova tentativa, tempo máximo*
+
+**Episódico ou sequencial:**
+Episódico, pois errar a avaliação de uma ordem não muda a resposta certa da ordem seguinte.
+
+Consequência: O projeto não precisa de *Planejamento e avaliação de trajetória inteira*; casos independentes bastam.
+
+**Estático ou dinâmico:**
+Dinâmico, pois a máquina continua operando no chão de fábrica e os valores de rotação e torque mudam enquanto a decisão é tomada.
+
+Consequência: O projeto precisa de *Prazo de resposta e resposta parcial aceitável*
+
+**Discreto ou contínuo:** 
+Contínuo, pois o estado do ambiente é definido por variáveis físicas com valores reais infinitos (como temperatura e rotações por minuto), embora a saída do agente (risco alto/médio/baixo) seja discreta.
+
+Consequência: O projeto precisa de *Discretização declarada, com granularidade justificada*. Usamos três níveis de risco porque o técnico precisa de uma resposta curta; o custo é que riscos diferentes ficam no mesmo nível.
+
+**Conhecido ou desconhecido:** 
+Conhecido, pois as Normas Regulamentadoras são públicas e as regras de falha estão documentadas.
+
+Consequência: O projeto não precisa de *Fase de exploração e registro do que se aprendeu*.
 
 ---
 
