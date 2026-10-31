@@ -232,5 +232,37 @@ Perguntas que guiam o preenchimento:
 -->
 **Quando se preenche:** no Laboratório 03, sábado à tarde (encontro 2).
 
-[os cinco componentes do seu subproblema: estado inicial,
-ações, transição, teste de objetivo, custo]
+**A fatia do problema que é busca:** decidir quais verificações executar para completar a
+triagem (a avaliação inicial) de uma ordem de serviço de manutenção. É o subproblema 1 do catálogo
+da disciplina, com os dados deste domínio. Os cinco componentes:
+
+| Componente | Neste domínio |
+|---|---|
+| Estado inicial | Nenhuma verificação feita |
+| Ações | Executar uma verificação ainda não feita: há dez essenciais e duas opcionais |
+| Transição | Soma a verificação às feitas; se positiva, soma também às positivas |
+| Teste de objetivo | As dez verificações essenciais estão feitas; as opcionais não são necessárias |
+| Custo | Os minutos de cada verificação; os valores abaixo são inventados para este exemplo |
+
+| Verificação | Essencial? | Custo |
+|---|---:|---:|
+| Estimar risco elevado de falha pela leitura dos sensores | Sim | 2,0 min |
+| Verificar aplicabilidade da NR-10 | Sim | 1,0 min |
+| Verificar aplicabilidade da NR-12 | Sim | 1,0 min |
+| Verificar aplicabilidade da NR-35 | Sim | 1,0 min |
+| Avaliar necessidade de bloqueio e etiquetagem | Sim | 2,0 min |
+| Consultar histórico de ordens de serviço semelhantes | Não | 3,0 min |
+| Inspecionar proteções e intertravamentos (travas que impedem a máquina de ligar em condição insegura) | Sim | 2,0 min |
+| Testar o botão de parada de emergência | Sim | 1,0 min |
+| Comparar torque, rotação e desgaste com as regras de falha documentadas | Sim | 2,5 min |
+| Confirmar pontos de isolamento de energia | Sim | 1,5 min |
+| Inspecionar ferramenta e lubrificação | Sim | 1,5 min |
+| Confirmar disponibilidade de peças | Não | 2,0 min |
+
+**O estado** é o par `(feitas, positivas)`: as verificações concluídas e as que deram resultado
+positivo. Ele descreve a situação, nunca a ordem das ações: sequências diferentes com as mesmas
+verificações resultam no mesmo estado.
+
+**O que não é busca:** como calcular o nível de risco (uma previsão a partir dos sensores) e quais
+normas valem (uma regra). A ordem também não muda o custo neste exemplo: toda ordem das dez
+essenciais custa 15,5 minutos, então a busca só decide não gastar tempo com as opcionais.
