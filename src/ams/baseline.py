@@ -18,7 +18,7 @@ from pathlib import Path
 
 RAIZ_DO_PROJETO = Path(__file__).resolve().parent.parent.parent
 
-# A troca do conjunto de casos é só esta linha.
+# A troca do conjunto de casos é só esta linha, se o novo arquivo tiver as mesmas colunas.
 CAMINHO_DOS_CASOS = RAIZ_DO_PROJETO / "data" / "casos" / "casos-baseline.csv"
 
 # Os limites físicos, tirados da documentação do conjunto de dados AI4I 2020.

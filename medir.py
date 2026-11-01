@@ -37,8 +37,8 @@ def medir(caminho: str | Path, decidir=None, classe_estado=None) -> dict:
     O agente decide caso a caso; depois de cada decisão, o ambiente revela o
     desfecho e o estado interno se atualiza — é o ciclo percepção → decisão →
     ação → observação do agente baseado em modelo. O caminho vem por parâmetro
-    (a troca do conjunto é uma linha, slide 29); sem parâmetro, o configurado
-    no esqueleto.
+    (com as mesmas colunas, a troca do conjunto é uma linha, slide 29); sem
+    parâmetro, o configurado no esqueleto.
     """
     decidir = decidir or esqueleto.decidir
     classe_estado = classe_estado or esqueleto.EstadoDaFrota

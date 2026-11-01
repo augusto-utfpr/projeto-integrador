@@ -1,124 +1,110 @@
-"""Laboratório 06 — o agente de linha de base do seu domínio.
+"""Laboratório 06 — o agente de linha de base do AMS.
 
 O agente mais simples que resolve uma fatia do problema, SEM modelo de
-linguagem: percepção (o registro), decisão (regras explícitas), ação (a
-recomendação) e medida (a métrica primária do `agent-spec.md`, sobre 30
-casos). O número que sai daqui é a linha de base contra a qual o agente de
-D10 vai ser comparado — sem ela, "melhorou" é opinião.
+linguagem: percepção (o registro), decisão (regras explícitas), ação (o nível
+de risco) e medida (a métrica primária do `agent-spec.md`, sobre 30 casos).
 
 Estrutura do slide 22 do D2-E4: uma função `decidir(registro, estado)` com
 duas condições — a primeira REATIVA (só a percepção do instante) e a
 segunda consultando ESTADO INTERNO (o que o agente já observou do mundo).
-Quem caracterizou o ambiente como totalmente observável pode APAGAR a
-segunda condição e ficar com um reativo simples — e registra a escolha na
-análise, porque o tipo de agente é parte do que a rubrica avalia.
 
-Como usar:
-    1. adapte as regras (os TODOs) e os limiares ao SEU domínio;
-    2. aponte CAMINHO_DOS_CASOS para o seu conjunto de 30 casos rotulados
-       (ou deixe no conjunto de reserva — ver COMO-USAR-A-RESERVA.pdf);
-    3. rode:  python medir.py
-    4. quando o baseline estiver pronto, copie as funções para
-       `src/<projeto>/baseline.py` — é o caminho que a entrega final cobra.
+Como usar (da pasta principal do projeto):
+    python medir.py
 
-Este módulo roda de fábrica sobre o conjunto de reserva que viaja no
-pacote: medida funcionando antes da primeira adaptação.
+As mesmas funções estão em `src/ams/baseline.py`, o caminho que a entrega
+final cobra. Se as regras mudarem aqui, elas precisam mudar lá também.
 """
 
 from __future__ import annotations
 
 import csv
-from datetime import date as _date
+import math
 from pathlib import Path
 
 # --------------------------------------------------------------------------
-# Configuração — a troca do dataset é UMA LINHA aqui (slide 29).
+# Configuração — a troca do conjunto é UMA LINHA, se as colunas forem iguais.
 # --------------------------------------------------------------------------
-CAMINHO_DOS_CASOS = "casos-de-reserva.csv"
-# Troque pelo SEU conjunto quando estiver pronto:
-# CAMINHO_DOS_CASOS = "dados/meus_casos.csv"
+CAMINHO_DOS_CASOS = "data/casos/casos-baseline.csv"
 
 # --------------------------------------------------------------------------
-# Os limiares das regras — TODO: troque pelos do SEU domínio.
-# (Os valores abaixo são os do domínio de exemplo: máquinas industriais.)
+# Os limites físicos, tirados da documentação do conjunto de dados AI4I 2020.
 # --------------------------------------------------------------------------
-LIMITE_VIBRACAO = 7.0          # mm/s — acima disso, para
-LIMITE_TEMPERATURA = 78.0      # °C   — acima disso, para
-FALHAS_PARA_INSPECAO = 2       # falhas observadas da família → inspecionar
-JANELA_DIAS = 7                # "recentes" = dentro desta janela
+DIFERENCA_MINIMA_K = 8.6       # diferença entre as temperaturas, em kelvin
+ROTACAO_MINIMA_RPM = 1380      # rotações por minuto
+POTENCIA_MINIMA_W = 3500       # watts
+POTENCIA_MAXIMA_W = 9000       # watts
+ESFORCO_MAXIMO = {"L": 11000, "M": 12000, "H": 13000}  # desgaste × torque, por tipo de produto
+FALHAS_PARA_ATENCAO = 2        # falhas observadas na janela → risco médio
+JANELA_DE_REGISTROS = 10       # "recentes" = dentro destes registros
 
 # --------------------------------------------------------------------------
 # Estado interno — a memória do que o agente JÁ OBSERVOU do ambiente.
-# O agente não sabe o futuro: ele acumula os desfechos que o ambiente
-# revelou até agora. E "até agora" tem política de esquecimento — decidir
-# por quanto tempo guardar é parte da decisão de estado interno (slide 24
-# do E2). Sem a janela, duas falhas antigas deixariam a família inteira em
-# inspeção para sempre. Quem apagar a segunda condição de decidir() pode
-# apagar esta classe junto.
+# O agente não sabe o futuro: ele acumula os desfechos que o ambiente revelou
+# até agora, dentro de uma janela de registros.
 # --------------------------------------------------------------------------
 
 
 class EstadoDaFrota:
-    """O que o agente já observou: falhas por família, dentro da janela."""
+    """O que o agente já observou: as falhas, dentro da janela.
 
-    def __init__(self, janela_dias: int = JANELA_DIAS) -> None:
-        self._janela = janela_dias
-        self._falhas: list[tuple[str, _date]] = []
-        self._ultima_data: _date | None = None
+    Os dados não dizem qual é a máquina, então a memória vale para todos os
+    registros observados.
+    """
 
-    def falhas_recentes(self, familia: str) -> int:
-        """Quantas falhas desta família o agente viu, dentro da janela."""
-        if self._ultima_data is None:
-            return 0
-        limite = self._ultima_data.toordinal() - self._janela
-        return sum(
-            1 for familia_vista, dia in self._falhas
-            if familia_vista == familia and dia.toordinal() >= limite)
+    def __init__(self, janela: int = JANELA_DE_REGISTROS) -> None:
+        self._janela = janela
+        self._falhas: list[int] = []
+
+    def falhas_recentes(self, udi: int) -> int:
+        """Quantas falhas o agente viu na janela anterior ao registro `udi`."""
+        return sum(1 for falha in self._falhas if 0 < udi - falha <= self._janela)
 
     def registrar_desfecho(self, registro: dict) -> None:
-        """O ambiente revela o desfecho do caso — a percepção do próximo
-        ciclo é maior do que a do anterior (parcialmente observável). Sem
-        desfecho observado, não há o que registrar."""
-        self._ultima_data = _date.fromisoformat(registro["data"])
+        """O ambiente revela o desfecho do caso, sempre depois da decisão."""
         if int(registro.get("falhou_depois", 0)) == 1:
-            self._falhas.append(
-                (registro["tipo_maquina"], self._ultima_data))
+            self._falhas.append(registro["udi"])
 
 
 # --------------------------------------------------------------------------
-# A decisão — o coração do agente, em oito linhas (slide 22)
+# A decisão — o coração do agente (slide 22)
 # --------------------------------------------------------------------------
+
+def passou_de_um_limite(registro: dict) -> bool:
+    """A leitura de agora passa de algum limite físico?"""
+    diferenca = registro["temperatura_processo"] - registro["temperatura_ar"]
+    potencia = registro["torque"] * registro["rotacao"] * 2 * math.pi / 60
+    return (
+        (diferenca < DIFERENCA_MINIMA_K and registro["rotacao"] < ROTACAO_MINIMA_RPM)
+        or potencia < POTENCIA_MINIMA_W
+        or potencia > POTENCIA_MAXIMA_W
+        or registro["desgaste"] * registro["torque"] > ESFORCO_MAXIMO[registro["tipo"]]
+    )
+
 
 def decidir(registro: dict, estado: EstadoDaFrota) -> str:
     """Uma rodada: percepção entra, ação sai.
 
-    TODO 1: a condição reativa — limiares sobre o REGISTRO atual.
-    TODO 2: a condição com estado interno — ou APAGUE-A, se o seu ambiente
-    é totalmente observável, e registre a escolha na análise.
-    A ordem importa: a primeira que casar decide.
+    A ordem importa: a primeira condição que valer decide.
     """
-    if registro["vibracao_mm_s"] > LIMITE_VIBRACAO or \
-            registro["temperatura_c"] > LIMITE_TEMPERATURA:
-        return "parar_para_manutencao"
-    if estado.falhas_recentes(registro["tipo_maquina"]) >= FALHAS_PARA_INSPECAO:
-        return "inspecionar_antes_de_operar"
-    return "seguir_operando"
+    if passou_de_um_limite(registro):
+        return "alto"
+    if estado.falhas_recentes(registro["udi"]) >= FALHAS_PARA_ATENCAO:
+        return "medio"
+    return "baixo"
 
 
 def carregar_casos(caminho: str | Path) -> list[dict]:
-    """Lê o CSV de casos rotulados, em ordem cronológica — a ordem importa,
+    """Lê os casos rotulados, na ordem do conjunto de dados — a ordem importa,
     porque o estado interno se acumula caso a caso. encoding utf-8-sig:
     tolera o BOM que o Excel costuma gravar."""
     with Path(caminho).open(encoding="utf-8-sig", newline="") as arquivo:
         casos = list(csv.DictReader(arquivo))
-    casos.sort(key=lambda registro: registro["data"])
     for registro in casos:
-        registro["idade_meses"] = int(registro["idade_meses"])
-        registro["temperatura_c"] = float(registro["temperatura_c"])
-        registro["vibracao_mm_s"] = float(registro["vibracao_mm_s"])
-        registro["horas_desde_manutencao"] = float(
-            registro["horas_desde_manutencao"])
-        registro["falhou_depois"] = int(registro["falhou_depois"])
+        for coluna in ("udi", "rotacao", "desgaste", "falhou_depois"):
+            registro[coluna] = int(registro[coluna])
+        for coluna in ("temperatura_ar", "temperatura_processo", "torque"):
+            registro[coluna] = float(registro[coluna])
+    casos.sort(key=lambda registro: registro["udi"])
     return casos
 
 

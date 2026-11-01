@@ -10,7 +10,7 @@ rotulados com o desfecho (a ação correta) e com o que aconteceu depois
 30/08/2026. Não há fonte externa: nenhuma linha veio de base pública nem
 de dado real de empresa. Os valores foram calibrados para que o conjunto
 tenha casos fáceis, casos difíceis e dois atípicos (slide 24 do D2-E4) —
-e para que a linha de base do esqueleto acerte 25 dos 30, com os cinco erros
+e para que a linha de base do esqueleto original do pacote D2-06 acerte 25 dos 30, com os cinco erros
 concentrados em padrões sistemáticos, que é a matéria-prima da análise
 escrita.
 
