@@ -15,7 +15,7 @@ para qualquer empresa é uma linha genérica — o exemplo do seu segmento
 -->
 
 **Domínio:** AMS · Assistente de Manutenção Segura
-**Autor(a):** Augusto (augusto-utfpr) · **Última revisão:** 31/10/2026
+**Autor(a):** Augusto (augusto-utfpr) · **Última revisão:** 01/11/2026
 
 ---
 
@@ -215,8 +215,24 @@ Perguntas que guiam o preenchimento:
 **Quando se preenche:** na Atividade Orientada — o pacote `D2-07` traz o
 modelo da tabela e dois exemplos preenchidos.
 
-[tabela: nome · entrada · saída · é reversível? · risco se
-errar — ações de leitura e de escrita]
+| Ação | Entrada | Saída | É reversível? | Risco se errar |
+|---|---|---|---|---|
+| Ler a ordem de serviço e a leitura dos sensores | Número da ordem | Máquina, descrição do trabalho, tipo de produto, temperaturas, rotação, torque e desgaste | Sim — só lê | Leitura errada ou trocada faz o agente avaliar a máquina com dados falsos; como a máquina continua operando, a leitura também pode já estar velha |
+| Consultar o texto das normas | Descrição do trabalho | Trechos da NR-10, NR-12 e NR-35 sobre esse trabalho | Sim — só lê | Trecho errado ou faltando leva o agente a indicar a norma errada; o custo é o tempo de refazer a consulta |
+| Informar o nível de risco ao técnico | Leitura + descrição do trabalho | Risco baixo, médio ou alto, com uma explicação curta | Parcialmente — o parecer pode ser corrigido, mas o técnico pode já ter agido | **Comunicação:** dizer "baixo" para uma máquina prestes a falhar deixa o serviço seguir sem cuidado; alertar demais faz a fábrica parar à toa e o técnico ignorar os avisos |
+| Indicar as normas que valem para o serviço | Descrição do trabalho + trechos consultados | Lista das normas, com o motivo de cada uma | Parcialmente — a lista pode ser corrigida, mas o técnico pode já ter preparado o serviço | **Comunicação:** deixar de indicar a NR-10 em um serviço elétrico faz o técnico trabalhar sem uma exigência de segurança; indicar norma que não vale gasta tempo de preparo |
+| **Recomendar ou não o bloqueio e etiquetagem** | Risco já informado + normas já indicadas + descrição do trabalho | Recomendação de bloquear ou não, com o motivo, para o técnico decidir | **Não** — o texto pode ser refeito, mas o acidente de quem começou sem bloquear não se desfaz | **Comunicação, risco alto:** dizer que o bloqueio não é preciso pode expor o técnico a um choque ou a uma partida inesperada da máquina |
+| Pedir uma inspeção | Leitura que não faz sentido + motivo | Pedido de inspeção aberto | Parcialmente — o pedido pode ser cancelado, mas o tempo de quem já foi inspecionar não volta | Pedir demais tira o técnico de outras ordens; pedir de menos deixa um sensor com defeito gerar pareceres errados |
+| Passar a ordem ao supervisor de segurança | Ordem + o que já foi avaliado + motivo da dúvida | Ordem com o supervisor | Sim — o supervisor pode devolver a ordem | **Comunicação:** passar sem contexto duplica o trabalho; passar demais cansa o supervisor; não passar deixa um caso incerto sem revisão |
+| Registrar cada resposta | Ordem + resposta dada ao técnico | Linha de registro | Parcialmente — dá para acrescentar uma correção, mas o supervisor pode já ter conferido o registro errado | **Escrita:** registro errado ou faltando impede o supervisor de saber o que foi recomendado e por quê |
+
+**Quem executa cada ação:**
+
+- **O agente sozinho:** ler a ordem, consultar as normas, pedir uma inspeção, passar ao supervisor e registrar.
+- **Com confirmação humana:** informar o risco, indicar as normas e recomendar o bloqueio. O agente entrega a resposta, e nada acontece na máquina até o técnico ler e decidir.
+- **Só humano:** aplicar ou retirar o bloqueio, fazer o serviço e colocar a máquina de volta em operação.
+
+**O que o agente JAMAIS executa sozinho:** dispensar o bloqueio e etiquetagem de um serviço, aplicar ou retirar um bloqueio e colocar a máquina de volta em operação. Se uma dessas ações estiver errada, uma pessoa pode se ferir, e esse efeito não se desfaz.
 
 ---
 
@@ -259,10 +275,6 @@ da disciplina, com os dados deste domínio. Os cinco componentes:
 | Inspecionar ferramenta e lubrificação | Sim | 1,5 min |
 | Confirmar disponibilidade de peças | Não | 2,0 min |
 
-**O estado** é o par `(feitas, positivas)`: as verificações concluídas e as que deram resultado
-positivo. Ele descreve a situação, nunca a ordem das ações: sequências diferentes com as mesmas
-verificações resultam no mesmo estado.
+**O estado** é o par `(feitas, positivas)`: as verificações concluídas e as que deram resultado positivo. Ele descreve a situação, nunca a ordem das ações: sequências diferentes com as mesmas verificações resultam no mesmo estado.
 
-**O que não é busca:** como calcular o nível de risco (uma previsão a partir dos sensores) e quais
-normas valem (uma regra). A ordem também não muda o custo neste exemplo: toda ordem das dez
-essenciais custa 15,5 minutos, então a busca só decide não gastar tempo com as opcionais.
+**O que não é busca:** como calcular o nível de risco (uma previsão a partir dos sensores) e quais normas valem (uma regra). A ordem também não muda o custo neste exemplo: toda ordem das dez essenciais custa 15,5 minutos, então a busca só decide não gastar tempo com as opcionais.
