@@ -1,166 +1,128 @@
-"""Laboratório 05 — A estrela e a comparação: o que a heurística economiza.
+"""Laboratório 06 — o agente de linha de base do seu domínio.
 
-O esqueleto acrescenta as linhas da busca gulosa e do A* à tabela do
-lab-04, com DUAS heurísticas já prontas e comentadas para a formulação
-apontada: uma admissível e uma inadmissível. O comentário de cada uma diz
-POR QUE ela é (ou não é) admissível — e esse argumento é o que a rubrica
-avalia, tanto quanto o código.
+O agente mais simples que resolve uma fatia do problema, SEM modelo de
+linguagem: percepção (o registro), decisão (regras explícitas), ação (a
+recomendação) e medida (a métrica primária do `agent-spec.md`, sobre 30
+casos). O número que sai daqui é a linha de base contra a qual o agente de
+D10 vai ser comparado — sem ela, "melhorou" é opinião.
 
-    python esqueleto.py
+Estrutura do slide 22 do D2-E4: uma função `decidir(registro, estado)` com
+duas condições — a primeira REATIVA (só a percepção do instante) e a
+segunda consultando ESTADO INTERNO (o que o agente já observou do mundo).
+Quem caracterizou o ambiente como totalmente observável pode APAGAR a
+segunda condição e ficar com um reativo simples — e registra a escolha na
+análise, porque o tipo de agente é parte do que a rubrica avalia.
 
-Caminho padrão: receba as duas heurísticas prontas, rode, complete a tabela
-do lab-04 e escreva o parágrafo da dominância — qual heurística domina a
-outra, e por quê (slide 31: entre duas admissíveis, domina a que estima
-mais alto em todo estado; a dominada expande mais, nunca menos). A rubrica
-trata esse argumento como EQUIVALENTE a projetar uma heurística — a
-análise de admissibilidade é o que o critério mede, e ela se faz em
-português.
+Como usar:
+    1. adapte as regras (os TODOs) e os limiares ao SEU domínio;
+    2. aponte CAMINHO_DOS_CASOS para o seu conjunto de 30 casos rotulados
+       (ou deixe no conjunto de reserva — ver COMO-USAR-A-RESERVA.pdf);
+    3. rode:  python medir.py
+    4. quando o baseline estiver pronto, copie as funções para
+       `src/<projeto>/baseline.py` — é o caminho que a entrega final cobra.
 
-Desafio: a heurística é sua — projete por relaxamento (slide 32: remova
-uma restrição, resolva o problema mais fácil, declare qual restrição
-removeu) e preencha as funções marcadas com TODO. Trocar de caminho é
-livre, nos dois sentidos e sem justificar.
+Este módulo roda de fábrica sobre o conjunto de reserva que viaja no
+pacote: medida funcionando antes da primeira adaptação.
 """
 
 from __future__ import annotations
 
-import importlib.util
-import sys
+import csv
+from datetime import date as _date
 from pathlib import Path
 
-# A mesma constante do lab-04 — a sua formulação, uma linha para trocar.
-FORMULACAO = "meu_problema.py:MEU_PROBLEMA"
-LIMITE = 32
+# --------------------------------------------------------------------------
+# Configuração — a troca do dataset é UMA LINHA aqui (slide 29).
+# --------------------------------------------------------------------------
+CAMINHO_DOS_CASOS = "casos-de-reserva.csv"
+# Troque pelo SEU conjunto quando estiver pronto:
+# CAMINHO_DOS_CASOS = "dados/meus_casos.csv"
 
-_AQUI = Path(__file__).resolve().parent
+# --------------------------------------------------------------------------
+# Os limiares das regras — TODO: troque pelos do SEU domínio.
+# (Os valores abaixo são os do domínio de exemplo: máquinas industriais.)
+# --------------------------------------------------------------------------
+LIMITE_VIBRACAO = 7.0          # mm/s — acima disso, para
+LIMITE_TEMPERATURA = 78.0      # °C   — acima disso, para
+FALHAS_PARA_INSPECAO = 2       # falhas observadas da família → inspecionar
+JANELA_DIAS = 7                # "recentes" = dentro desta janela
+
+# --------------------------------------------------------------------------
+# Estado interno — a memória do que o agente JÁ OBSERVOU do ambiente.
+# O agente não sabe o futuro: ele acumula os desfechos que o ambiente
+# revelou até agora. E "até agora" tem política de esquecimento — decidir
+# por quanto tempo guardar é parte da decisão de estado interno (slide 24
+# do E2). Sem a janela, duas falhas antigas deixariam a família inteira em
+# inspeção para sempre. Quem apagar a segunda condição de decidir() pode
+# apagar esta classe junto.
+# --------------------------------------------------------------------------
 
 
-def pasta_do_comum() -> Path:
-    for pasta in (_AQUI, *_AQUI.parents):
-        if (pasta / "comum" / "busca.py").is_file():
-            return pasta / "comum"
-    raise FileNotFoundError(
-        "comum/busca.py não encontrado — extraia o pacote inteiro: a pasta "
-        "comum/ viaja junto do laboratório.")
+class EstadoDaFrota:
+    """O que o agente já observou: falhas por família, dentro da janela."""
 
+    def __init__(self, janela_dias: int = JANELA_DIAS) -> None:
+        self._janela = janela_dias
+        self._falhas: list[tuple[str, _date]] = []
+        self._ultima_data: _date | None = None
 
-_pasta = str(pasta_do_comum())
-if _pasta not in sys.path:
-    sys.path.insert(0, _pasta)
+    def falhas_recentes(self, familia: str) -> int:
+        """Quantas falhas desta família o agente viu, dentro da janela."""
+        if self._ultima_data is None:
+            return 0
+        limite = self._ultima_data.toordinal() - self._janela
+        return sum(
+            1 for familia_vista, dia in self._falhas
+            if familia_vista == familia and dia.toordinal() >= limite)
 
-from busca import busca_gulosa, a_estrela  # noqa: E402
-
-
-def carregar_formulacao(especificacao: str):
-    """O mesmo carregador do lab-04: "arquivo.py:NOME" ou "modulo:NOME"."""
-    caminho, marcador, atributo = especificacao.rpartition(":")
-    if marcador and atributo.isidentifier() and ".py" in caminho:
-        spec = importlib.util.spec_from_file_location(Path(caminho).stem,
-                                                      caminho)
-        modulo = importlib.util.module_from_spec(spec)
-        sys.modules.setdefault(Path(caminho).stem, modulo)
-        spec.loader.exec_module(modulo)  # type: ignore[union-attr]
-    else:
-        modulo = importlib.import_module(especificacao.partition(":")[0])
-        atributo = especificacao.partition(":")[2] or "MAIOR"
-    return getattr(modulo, atributo)
+    def registrar_desfecho(self, registro: dict) -> None:
+        """O ambiente revela o desfecho do caso — a percepção do próximo
+        ciclo é maior do que a do anterior (parcialmente observável). Sem
+        desfecho observado, não há o que registrar."""
+        self._ultima_data = _date.fromisoformat(registro["data"])
+        if int(registro.get("falhou_depois", 0)) == 1:
+            self._falhas.append(
+                (registro["tipo_maquina"], self._ultima_data))
 
 
 # --------------------------------------------------------------------------
-# As duas heurísticas — prontas no caminho padrão, suas no desafio
+# A decisão — o coração do agente, em oito linhas (slide 22)
 # --------------------------------------------------------------------------
 
-def heuristica_admissivel(estado) -> float:
-    """A estimativa que NUNCA superestima o custo restante (slide 26).
+def decidir(registro: dict, estado: EstadoDaFrota) -> str:
+    """Uma rodada: percepção entra, ação sai.
 
-    Padrão: esta função delega à `heuristica_admissivel` do problema
-    apontado — os três do catálogo trazem a delas, comentada. Abra o
-    módulo do catálogo e LEIA o comentário: o argumento de admissibilidade
-    de lá é o modelo do parágrafo que você vai escrever.
-
-    Desafio (TODO): a sua heurística, projetada por relaxamento. Escreva
-    aqui, no comentário, qual restrição removeu e por que o custo da
-    versão relaxada nunca passa do real — tudo o que era possível no
-    problema original continua possível no relaxado.
+    TODO 1: a condição reativa — limiares sobre o REGISTRO atual.
+    TODO 2: a condição com estado interno — ou APAGUE-A, se o seu ambiente
+    é totalmente observável, e registre a escolha na análise.
+    A ordem importa: a primeira que casar decide.
     """
-    problema = _problema()
-    if hasattr(problema, "heuristica_admissivel"):
-        return problema.heuristica_admissivel(estado)
-    raise NotImplementedError(
-        "TODO (desafio): projete a sua heurística admissível por "
-        "relaxamento — remova uma restrição, declare qual no comentário")
+    if registro["vibracao_mm_s"] > LIMITE_VIBRACAO or \
+            registro["temperatura_c"] > LIMITE_TEMPERATURA:
+        return "parar_para_manutencao"
+    if estado.falhas_recentes(registro["tipo_maquina"]) >= FALHAS_PARA_INSPECAO:
+        return "inspecionar_antes_de_operar"
+    return "seguir_operando"
 
 
-def heuristica_inadmissivel(estado) -> float:
-    """A estimativa que superestima — e o que ela custa (slide 33).
-
-    Padrão: delega à `heuristica_inadmissivel` do problema apontado. O
-    comentário de cada uma do catálogo explica POR QUE superestima — e as
-    linhas da tabela vão mostrar o efeito: caminho mais caro que o ótimo,
-    apesar de expandir pouquíssimo. Rápida e errada.
-
-    Desafio (TODO): uma heurística "tentadora" do SEU domínio que
-    superestime — o pessimismo é o que quebra a garantia do A*; mostrá-lo
-    com número é metade do laboratório.
-    """
-    problema = _problema()
-    if hasattr(problema, "heuristica_inadmissivel"):
-        return problema.heuristica_inadmissivel(estado)
-    raise NotImplementedError(
-        "TODO (desafio): escreva a sua heurística inadmissível — a que "
-        "superestima e mostra o que a garantia vale")
-
-
-_problema_cacheado = None
-
-
-def _problema():
-    global _problema_cacheado
-    if _problema_cacheado is None:
-        _problema_cacheado = carregar_formulacao(FORMULACAO)
-    return _problema_cacheado
-
-
-# --------------------------------------------------------------------------
-# A tabela completa — a do lab-04, mais as quatro linhas informadas
-# --------------------------------------------------------------------------
-
-CABECALHO = (
-    "| Busca | Custo | Ações | Nós expandidos | Nós gerados | Prof. máx. | Segundos |\n"
-    "|---|---:|---:|---:|---:|---:|---:|\n"
-)
-
-
-def _linha(nome: str, resultado) -> str:
-    return (
-        f"| {nome} | {round(resultado.custo, 4)} | {len(resultado.caminho)} "
-        f"| {resultado.nos_expandidos} | {resultado.nos_gerados} "
-        f"| {resultado.profundidade_maxima} | {round(resultado.segundos, 4)} |\n"
-    )
-
-
-def tabela_informada(problema) -> str:
-    """Gulosa e A* com as duas heurísticas — as linhas que faltavam."""
-    textos = []
-    textos.append(_linha("gulosa[admissivel]",
-                         busca_gulosa(problema, heuristica_admissivel)))
-    textos.append(_linha("a_estrela[admissivel]",
-                         a_estrela(problema, heuristica_admissivel)))
-    textos.append(_linha("gulosa[inadmissivel]",
-                         busca_gulosa(problema, heuristica_inadmissivel)))
-    textos.append(_linha("a_estrela[inadmissivel]",
-                         a_estrela(problema, heuristica_inadmissivel)))
-    return "".join(textos)
+def carregar_casos(caminho: str | Path) -> list[dict]:
+    """Lê o CSV de casos rotulados, em ordem cronológica — a ordem importa,
+    porque o estado interno se acumula caso a caso. encoding utf-8-sig:
+    tolera o BOM que o Excel costuma gravar."""
+    with Path(caminho).open(encoding="utf-8-sig", newline="") as arquivo:
+        casos = list(csv.DictReader(arquivo))
+    casos.sort(key=lambda registro: registro["data"])
+    for registro in casos:
+        registro["idade_meses"] = int(registro["idade_meses"])
+        registro["temperatura_c"] = float(registro["temperatura_c"])
+        registro["vibracao_mm_s"] = float(registro["vibracao_mm_s"])
+        registro["horas_desde_manutencao"] = float(
+            registro["horas_desde_manutencao"])
+        registro["falhou_depois"] = int(registro["falhou_depois"])
+    return casos
 
 
 if __name__ == "__main__":
-    problema = _problema()
-    print(f"Formulação: {FORMULACAO}\n")
-    print(CABECALHO + tabela_informada(problema))
-    print("""Como ler (slide 36):
-  - A estrela expandindo MAIS que o custo uniforme do lab-04? Heurística fraca.
-  - A estrela com custo PIOR que o custo uniforme? A heurística superestima.
-  - Antes de qualquer outra verificação: h vale zero em todo estado objetivo?
-  - O item que vale nota: o parágrafo da dominância, comparando as duas
-    colunas de expandidos — a evidência são os números, a explicação é sua.
-""")
+    from medir import medir_e_imprimir
+
+    medir_e_imprimir(CAMINHO_DOS_CASOS, decidir, EstadoDaFrota)

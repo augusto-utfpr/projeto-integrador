@@ -1,230 +1,177 @@
-"""Testes do Laboratório 05 — as três verificações da heurística.
+"""Testes do Laboratório 06 — a prova de que o baseline e a medição estão de pé.
 
 Como usar (da pasta do laboratório):
     python -m pytest teste.py -q
 
-São as verificações do motor de busca (B02) aplicadas às heurísticas:
+Quatro famílias:
 
-  (a) a admissível vale ZERO em todo estado objetivo;
-  (b) o A* com a admissível devolve o MESMO CUSTO que o custo uniforme
-      (é a admissibilidade que garante isso — slide 26);
-  (c) o A* com a admissível expande MENOS nós que o custo uniforme na
-      instância maior (é a economia que o laboratório mede).
+  1. AS REGRAS — cada condição de `decidir` dispara no caso que a define,
+     e a ORDEM das condições importa (a primeira que casa decide);
+  2. O ESTADO INTERNO — falhas contam dentro da janela e envelhecem fora
+     dela; sem desfecho, o estado não muda;
+  3. O GABARITO DA RESERVA — as 30 decisões do `esqueleto.py` sobre
+     `casos-de-reserva.csv`, caso a caso, e a métrica final: 25/30. Os
+     cinco erros são de propósito: é a matéria-prima da análise escrita;
+  4. A TROCA — o mesmo medidor rodando sobre OUTRO arquivo de casos, sem
+     tocar em código: a troca do conjunto é uma linha (slide 29).
 
-As três rodam sobre cada instância do catálogo com a heurística DELA, e
-sobre a formulação apontada no `esqueleto.py` com a heurística DELE — no
-desafio, é aí que a SUA heurística é provada. Mais duas famílias: o
-gabarito numérico de `comum/MEDICOES.md` e o contraste da inadmissível
-(devolve caminho mais caro que o ótimo em pelo menos um problema, e
-superestima em algum estado).
-
-Se a (c) falhar para a sua heurística, o slide 36 tem o diagnóstico:
-estimativa fraca — volte ao relaxamento e remova uma restrição menor.
+Se o seu domínio é outro, as famílias 1 e 2 é que continuam valendo —
+adapte-as aos SEUS limiares. A 3 é o gabarito do conjunto de reserva.
 """
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import sys
 from pathlib import Path
 
+from medir import medir
+
 _AQUI = Path(__file__).resolve().parent
-
-
-def _pasta_do_comum() -> Path:
-    for pasta in (_AQUI, *_AQUI.parents):
-        if (pasta / "comum" / "busca.py").is_file():
-            return pasta / "comum"
-    raise FileNotFoundError(
-        "comum/busca.py não encontrado — extraia o pacote inteiro: a pasta "
-        "comum/ viaja junto do laboratório.")
-
-
-_pasta = str(_pasta_do_comum())
-if _pasta not in sys.path:
-    sys.path.insert(0, _pasta)
-
-from busca import a_estrela, busca_gulosa, custo_uniforme  # noqa: E402
-from problemas import conformidade, consultas, diagnostico  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("esqueleto", _AQUI / "esqueleto.py")
 esqueleto = importlib.util.module_from_spec(_spec)
 sys.modules["esqueleto"] = esqueleto
 _spec.loader.exec_module(esqueleto)  # type: ignore[union-attr]
 
-CATALOGO = {
-    "diagnostico": diagnostico,
-    "consultas": consultas,
-    "conformidade": conformidade,
+# O gabarito das 30 decisões sobre o conjunto de reserva, na ordem do
+# arquivo (cronológica). Erros de propósito: C07 e C08 (falha intermitente
+# que as leituras não veem), C10 (excesso de cautela da família), C11 e
+# C22 (os dois atípicos, onde parar era exagero).
+ESPERADO = {
+    "C01": "seguir_operando", "C02": "parar_para_manutencao",
+    "C03": "parar_para_manutencao", "C04": "seguir_operando",
+    "C05": "seguir_operando", "C06": "seguir_operando",
+    "C07": "seguir_operando", "C08": "seguir_operando",
+    "C09": "inspecionar_antes_de_operar", "C10": "inspecionar_antes_de_operar",
+    "C11": "parar_para_manutencao", "C12": "seguir_operando",
+    "C13": "parar_para_manutencao", "C14": "seguir_operando",
+    "C15": "parar_para_manutencao", "C16": "seguir_operando",
+    "C17": "seguir_operando", "C18": "inspecionar_antes_de_operar",
+    "C19": "inspecionar_antes_de_operar", "C20": "seguir_operando",
+    "C21": "parar_para_manutencao", "C22": "parar_para_manutencao",
+    "C23": "seguir_operando", "C24": "seguir_operando",
+    "C25": "seguir_operando", "C26": "seguir_operando",
+    "C27": "parar_para_manutencao", "C28": "parar_para_manutencao",
+    "C29": "seguir_operando", "C30": "seguir_operando",
 }
-MAIORES = [m.MAIOR for m in CATALOGO.values()]
-PEQUENAS = [m.PEQUENA for m in CATALOGO.values()]
-
-# Gabarito de MEDICOES.md (30/08/2026), instâncias MAIOR:
-# (problema, busca) → (custo, ações, expandidos, gerados, prof. máx.)
-GABARITO = {
-    ("diagnostico", "gulosa[admissivel]"): (20.0, 5, 6, 50, 5),
-    ("diagnostico", "a_estrela[admissivel]"): (20.0, 5, 77, 297, 5),
-    ("diagnostico", "gulosa[inadmissivel]"): (83.0, 11, 12, 77, 11),
-    ("diagnostico", "a_estrela[inadmissivel]"): (77.0, 10, 11, 75, 10),
-    ("consultas", "gulosa[admissivel]"): (20.0, 1, 2, 14, 1),
-    ("consultas", "a_estrela[admissivel]"): (17.1, 6, 1307, 2338, 6),
-    ("consultas", "gulosa[inadmissivel]"): (20.0, 1, 2, 14, 1),
-    ("consultas", "a_estrela[inadmissivel]"): (20.0, 1, 2, 14, 1),
-    ("conformidade", "gulosa[admissivel]"): (30.0, 14, 15, 60, 14),
-    ("conformidade", "a_estrela[admissivel]"): (30.0, 14, 13209, 16560, 14),
-    ("conformidade", "gulosa[inadmissivel]"): (30.0, 14, 15, 60, 14),
-    ("conformidade", "a_estrela[inadmissivel]"): (30.0, 14, 491, 1084, 14),
-}
+ERROS_ESPERADOS = ["C07", "C08", "C10", "C11", "C22"]
 
 
-def _h_admissivel_do(problema):
-    """A heurística admissível DAQUELA instância — cada módulo do catálogo
-    traz a sua; só quem não traz delega ao esqueleto."""
-    if hasattr(problema, "heuristica_admissivel"):
-        return problema.heuristica_admissivel
-    return esqueleto.heuristica_admissivel
+def _registro(**mudancas) -> dict:
+    base = {"data": "2026-03-02", "tipo_maquina": "TORNO",
+            "idade_meses": 60, "temperatura_c": 62.0,
+            "vibracao_mm_s": 3.0, "horas_desde_manutencao": 100.0,
+            "falhou_depois": 0}
+    base.update(mudancas)
+    return base
 
 
-def _h_inadmissivel_do(problema):
-    if hasattr(problema, "heuristica_inadmissivel"):
-        return problema.heuristica_inadmissivel
-    return esqueleto.heuristica_inadmissivel
+# --- 1. as regras -----------------------------------------------------------
+
+def test_condicao_reativa_para_com_vibracao_alta():
+    estado = esqueleto.EstadoDaFrota()
+    decisao = esqueleto.decidir(_registro(vibracao_mm_s=7.5), estado)
+    assert decisao == "parar_para_manutencao"
 
 
-def _objetivos_alcancaveis(problema, teto: int = 5_000) -> list:
-    """Uma amostra dos estados objetivos alcançáveis, para o teste (a)."""
-    vistos = {problema.estado_inicial}
-    fila = [problema.estado_inicial]
-    objetivos = []
-    while fila and len(vistos) < teto:
-        atual = fila.pop()
-        if problema.objetivo(atual):
-            objetivos.append(atual)
-            if len(objetivos) >= 20:
-                break
-        for acao in problema.acoes(atual):
-            seguinte = problema.transicao(atual, acao)
-            if seguinte not in vistos:
-                vistos.add(seguinte)
-                fila.append(seguinte)
-    return objetivos
+def test_condicao_reativa_para_com_temperatura_alta():
+    estado = esqueleto.EstadoDaFrota()
+    decisao = esqueleto.decidir(_registro(temperatura_c=79.0), estado)
+    assert decisao == "parar_para_manutencao"
 
 
-# --- as três verificações ---------------------------------------------------
-
-def test_a_h_admissivel_valida_zero_em_todo_estado_objetivo():
-    for problema in PEQUENAS + MAIORES + [esqueleto._problema()]:
-        h = _h_admissivel_do(problema)
-        for objetivo in _objetivos_alcancaveis(problema):
-            valor = h(objetivo)
-            assert abs(valor) < 1e-9, (
-                f"h({objetivo!r}) = {valor}, devia ser 0. Toda estimativa "
-                "tem de zerar no objetivo — sem isso nem a admissibilidade "
-                "sobrevive (slide 25).")
+def test_estado_interno_inspeciona_apos_duas_falhas_da_familia():
+    estado = esqueleto.EstadoDaFrota()
+    registro = _registro(data="2026-03-02", falhou_depois=1)
+    estado.registrar_desfecho(registro)          # primeira falha
+    assert esqueleto.decidir(_registro(), estado) == "seguir_operando"
+    estado.registrar_desfecho(_registro(data="2026-03-03", falhou_depois=1))
+    decisao = esqueleto.decidir(_registro(data="2026-03-04"), estado)
+    assert decisao == "inspecionar_antes_de_operar"
 
 
-def test_a_estrela_com_a_admissivel_devolve_o_custo_otimo():
-    for problema in PEQUENAS + MAIORES + [esqueleto._problema()]:
-        uniforme = custo_uniforme(problema)
-        informada = a_estrela(problema, _h_admissivel_do(problema))
-        assert informada.encontrou and uniforme.encontrou
-        assert round(informada.custo, 4) == round(uniforme.custo, 4), (
-            "o A* com a heurística admissível devolveu caminho mais caro "
-            "que o custo uniforme — a heurística superestima (slide 26: "
-            "errar para mais, uma vez que seja, derruba a garantia).")
+def test_a_ordem_das_condicoes_importa():
+    estado = esqueleto.EstadoDaFrota()
+    for dia in ("2026-03-02", "2026-03-03"):
+        estado.registrar_desfecho(
+            _registro(data=dia, falhou_depois=1))
+    tudo_alto = _registro(data="2026-03-04", vibracao_mm_s=9.0,
+                          temperatura_c=85.0)
+    assert esqueleto.decidir(tudo_alto, estado) == "parar_para_manutencao", (
+        "com leitura crítica, PARA — a condição reativa vem primeiro")
 
 
-def test_a_estrela_com_a_admissivel_expande_menos_na_instancia_maior():
-    for problema in MAIORES:
-        uniforme = custo_uniforme(problema)
-        informada = a_estrela(problema, _h_admissivel_do(problema))
-        assert informada.nos_expandidos < uniforme.nos_expandidos, (
-            f"o A* expandiu {informada.nos_expandidos} contra "
-            f"{uniforme.nos_expandidos} do custo uniforme — a heurística "
-            "está fraca (slide 36). Volte ao relaxamento e remova uma "
-            "restrição menor: a estimativa sobe sem superestimar.")
+def test_familia_diferente_nao_hera_as_falhas():
+    estado = esqueleto.EstadoDaFrota()
+    estado.registrar_desfecho(
+        _registro(tipo_maquina="PRENSA", data="2026-03-02", falhou_depois=1))
+    estado.registrar_desfecho(
+        _registro(tipo_maquina="PRENSA", data="2026-03-03", falhou_depois=1))
+    decisao = esqueleto.decidir(
+        _registro(tipo_maquina="ROBOT", data="2026-03-04"), estado)
+    assert decisao == "seguir_operando"
 
 
-# --- o gabarito numérico do catálogo ----------------------------------------
+# --- 2. o estado interno e a janela -----------------------------------------
 
-def test_gabarito_das_linhas_informadas_nas_instancias_maior():
-    for (nome, nome_busca), esperado in GABARITO.items():
-        problema = CATALOGO[nome].MAIOR
-        # "inadmissivel" CONTÉM "admissivel" — o corte é pelo rótulo inteiro
-        admissivel = nome_busca.endswith("[admissivel]")
-        h = (_h_admissivel_do(problema) if admissivel
-             else _h_inadmissivel_do(problema))
-        r = (busca_gulosa(problema, h) if "gulosa" in nome_busca
-             else a_estrela(problema, h))
-        obtido = (round(r.custo, 4), len(r.caminho), r.nos_expandidos,
-                  r.nos_gerados, r.profundidade_maxima)
-        assert obtido == esperado, (
-            f"{nome}/{nome_busca}: obtido {obtido}, gabarito {esperado} "
-            "(comum/MEDICOES.md). Reporte — não ajuste a tabela.")
+def test_falha_envelhece_fora_da_janela():
+    estado = esqueleto.EstadoDaFrota()
+    estado.registrar_desfecho(
+        _registro(data="2026-03-02", falhou_depois=1))
+    # oito dias depois, a falha já saiu da janela de 7 dias
+    decisao = esqueleto.decidir(
+        _registro(data="2026-03-10", falhou_depois=1), estado)
+    assert decisao == "seguir_operando"
 
 
-# --- o contraste da inadmissível --------------------------------------------
-
-def test_a_inadmissivel_custa_caro_em_algum_lugar():
-    pioras = []
-    for problema in MAIORES:
-        otimo = round(custo_uniforme(problema).custo, 4)
-        com_ela = round(a_estrela(problema, _h_inadmissivel_do(problema)).custo, 4)
-        pioras.append(com_ela > otimo)
-    assert any(pioras), (
-        "a inadmissível devolveu caminho ótimo em tudo — o contraste que o "
-        "laboratório mostra sumiu. Confira as heurísticas do catálogo.")
+def test_sem_desfecho_o_estado_nao_muda():
+    estado = esqueleto.EstadoDaFrota()
+    estado.registrar_desfecho(_registro(data="2026-03-02", falhou_depois=0))
+    assert estado.falhas_recentes("TORNO") == 0
 
 
-class _APartirDe:
-    """O mesmo problema com outro estado inicial — para medir o custo REAL
-    restante de um estado: roda o custo uniforme a partir dele."""
+# --- 3. o gabarito da reserva ------------------------------------------------
 
-    def __init__(self, problema, estado_inicial):
-        self._problema = problema
-        self.estado_inicial = estado_inicial
-
-    def acoes(self, estado):
-        return self._problema.acoes(estado)
-
-    def transicao(self, estado, acao):
-        return self._problema.transicao(estado, acao)
-
-    def objetivo(self, estado):
-        return self._problema.objetivo(estado)
-
-    def custo(self, estado, acao, estado_seguinte):
-        return self._problema.custo(estado, acao, estado_seguinte)
+def test_as_trinta_decisoes_batem_com_o_gabarito():
+    casos = esqueleto.carregar_casos(esqueleto.CAMINHO_DOS_CASOS)
+    estado = esqueleto.EstadoDaFrota()
+    divergentes = []
+    for registro in casos:
+        decisao = esqueleto.decidir(registro, estado)
+        if decisao != ESPERADO[registro["id_caso"]]:
+            divergentes.append((registro["id_caso"], decisao))
+        estado.registrar_desfecho(registro)
+    assert not divergentes, (
+        f"decisões divergentes do gabarito: {divergentes}. Ou as regras do "
+        "esqueleto mudaram (aí o gabarito deste teste precisa ser regerado "
+        "e o número da análise, atualizado), ou há defeito nas regras.")
 
 
-def _estados_rasos(problema, fundura_maxima: int = 2, teto: int = 8) -> list:
-    """Estados do começo da busca, NÃO objetivos — é lá que a inadmissível
-    superestima (no objetivo, toda estimativa honesta ou desonesta zera)."""
-    vistos = {problema.estado_inicial}
-    fila = [(problema.estado_inicial, 0)]
-    achados = []
-    while fila:
-        atual, fundura = fila.pop(0)
-        if fundura > fundura_maxima or len(achados) >= teto:
-            break
-        if not problema.objetivo(atual):
-            achados.append(atual)
-        for acao in problema.acoes(atual):
-            seguinte = problema.transicao(atual, acao)
-            if seguinte not in vistos:
-                vistos.add(seguinte)
-                fila.append((seguinte, fundura + 1))
-    return achados
+def test_a_metrica_final_da_reserva_e_25_de_30():
+    resultado = medir(esqueleto.CAMINHO_DOS_CASOS)
+    assert resultado["total"] == 30
+    assert (resultado["acertos"], round(resultado["valor"], 4)) == (25, 0.8333)
+    assert [e["id_caso"] for e in resultado["erros"]] == ERROS_ESPERADOS, (
+        "os cinco erros são a matéria-prima da análise escrita — mudaram, "
+        "muda a análise")
 
 
-def test_a_inadmissivel_superestima_em_algum_estado():
-    exageros = []
-    for problema in PEQUENAS:
-        h = _h_inadmissivel_do(problema)
-        for estado in _estados_rasos(problema):
-            real = custo_uniforme(_APartirDe(problema, estado)).custo
-            exageros.append(h(estado) > real + 1e-9)
-    assert any(exageros), (
-        "a inadmissível não superestimou em nenhum estado da amostra — "
-        "confira as heurísticas do catálogo.")
+# --- 4. a troca do conjunto é uma linha ---------------------------------------
+
+def test_o_medidor_roda_sobre_outro_arquivo_sem_tocar_em_codigo(tmp_path):
+    casos_novos = tmp_path / "meus_casos.csv"
+    with casos_novos.open("w", encoding="utf-8", newline="") as arquivo:
+        escritor = csv.writer(arquivo)
+        escritor.writerow(["id_caso", "data", "tipo_maquina", "idade_meses",
+                           "temperatura_c", "vibracao_mm_s",
+                           "horas_desde_manutencao", "acao_correta",
+                           "falhou_depois"])
+        escritor.writerow(["M01", "2026-04-01", "TORNO", 60, 82.0, 3.0,
+                           100.0, "parar_para_manutencao", 1])
+        escritor.writerow(["M02", "2026-04-02", "ROBOT", 40, 60.0, 2.0,
+                           120.0, "seguir_operando", 0])
+    resultado = medir(casos_novos)
+    assert resultado["total"] == 2
+    assert resultado["acertos"] == 2
