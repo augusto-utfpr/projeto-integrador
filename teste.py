@@ -1,134 +1,113 @@
-"""Testes do Laboratório 06 — a prova de que o baseline e a medição estão de pé.
+"""Testes do Laboratório 01 — a prova de que a conta está certa.
 
-Como usar (da pasta principal do projeto):
+Como usar (da pasta do laboratório):
     python -m pytest teste.py -q
 
-Quatro famílias:
+O que cada família confere:
 
-  1. AS REGRAS — cada condição de `decidir` dispara no caso que a define,
-     e a ORDEM das condições importa (a primeira que casa decide);
-  2. O ESTADO INTERNO — falhas contam dentro da janela e envelhecem fora
-     dela; sem desfecho, o estado não muda;
-  3. O GABARITO DOS 30 CASOS — os erros do agente sobre
-     `data/casos/casos-baseline.csv`, caso a caso, e a métrica final: F1 de
-     0,8235 e 12/30. Os erros são a matéria-prima da análise escrita;
-  4. A TROCA — o mesmo medidor rodando sobre OUTRO arquivo de casos, com as
-     mesmas colunas, sem tocar em código: a troca é uma linha (slide 29).
+  1. O COSENO (TAREFA 1) — valores conhecidos: o exemplo do slide 14,
+     vetores iguais, vetores perpendiculares;
+  2. A EUCLIDIANA (TAREFA 2) — a norma da diferença, com o mesmo exemplo;
+  3. A ORDENAÇÃO (TAREFA 3) — sobre uma matriz pequena de ordem conhecida,
+     do mais parecido ao menos parecido;
+  4. O CONJUNTO DO PACOTE — os arquivos de vetores carregam alinhados
+     (frases e vetores na mesma quantidade — FONTE.md).
+
+A quinta verificação está escondida na 3: sobre vetores NORMALIZADOS, a
+ordenação por cosseno e a ordenação por euclidiana (ao contrário) têm de
+ser a mesma — é o detalhe do slide 17 que explica por que sistemas de
+busca normalizam tudo na entrada.
+
+Se os testes falham citando `...` (Ellipsis), as TAREFAS ainda estão em
+branco — esse é o estado de partida.
 """
 
 from __future__ import annotations
 
-import csv
+import importlib.util
+import math
+import sys
+from pathlib import Path
 
-import esqueleto
-from ams import baseline
-from medir import medir
+import numpy as np
 
-# Os 18 erros sobre os 30 casos: id do caso → o que o agente decidiu.
-ERROS_ESPERADOS = {
-    "U4383": "baixo", "U4385": "baixo", "U4386": "baixo", "U5488": "baixo",
-    "U5490": "baixo", "U5492": "medio", "U5493": "medio", "U5494": "medio",
-    "U5495": "medio", "U5496": "medio", "U5497": "medio", "U9010": "baixo",
-    "U9011": "baixo", "U9012": "baixo", "U9013": "baixo", "U9014": "baixo",
-    "U9016": "baixo", "U9019": "medio",
-}
+_AQUI = Path(__file__).resolve().parent
 
+_spec = importlib.util.spec_from_file_location("esqueleto", _AQUI / "esqueleto.py")
+esqueleto = importlib.util.module_from_spec(_spec)
+sys.modules["esqueleto"] = esqueleto
+_spec.loader.exec_module(esqueleto)  # type: ignore[union-attr]
 
-def _registro(**mudancas) -> dict:
-    base = {"id_caso": "T1", "udi": 100, "tipo": "M", "temperatura_ar": 298.0,
-            "temperatura_processo": 309.0, "rotacao": 1500, "torque": 40.0,
-            "desgaste": 100, "acao_correta": "baixo", "falhou_depois": 0}
-    base.update(mudancas)
-    return base
+# Os dois vetores do slide 14 do D3-E1.
+A_DO_SLIDE = np.array([2.0, 1.0, 0.0])
+B_DO_SLIDE = np.array([1.0, 3.0, 1.0])
+COSENO_DO_SLIDE = 5.0 / (math.sqrt(5.0) * math.sqrt(11.0))   # ≈ 0,6742
 
-
-# --- 1. as regras -----------------------------------------------------------
-
-def test_leitura_normal_tem_risco_baixo():
-    estado = esqueleto.EstadoDaFrota()
-    assert esqueleto.decidir(_registro(), estado) == "baixo"
+# Matriz pequena com ordenação conhecida (TAREFA 3): cossenos
+# (1,2)=0,96 · (0,2)=0,80 · (0,1)=0,60 · (1,3)=−0,60 · (2,3)=−0,80 · (0,3)=−1
+MATRIZ_PEQUENA = np.array([[1.0, 0.0],
+                           [0.6, 0.8],
+                           [0.8, 0.6],
+                           [-1.0, 0.0]])
 
 
-def test_condicao_reativa_com_potencia_baixa_demais():
-    estado = esqueleto.EstadoDaFrota()
-    decisao = esqueleto.decidir(_registro(rotacao=2861, torque=4.6), estado)
-    assert decisao == "alto"
+# --- 1. o cosseno ------------------------------------------------------------
+
+def test_o_cosseno_reproduz_o_exemplo_do_slide():
+    valor = esqueleto.similaridade_cosseno(A_DO_SLIDE, B_DO_SLIDE)
+    assert valor is not None, "a TAREFA 1 ainda está em branco"
+    assert abs(valor - COSENO_DO_SLIDE) < 1e-9, (
+        f"deu {valor:.6f}; o esperado é {COSENO_DO_SLIDE:.6f} "
+        "(produto escalar dividido pelas duas normas)")
 
 
-def test_condicao_reativa_com_potencia_alta_demais():
-    estado = esqueleto.EstadoDaFrota()
-    decisao = esqueleto.decidir(_registro(rotacao=2000, torque=60.0), estado)
-    assert decisao == "alto"
+def test_vetores_iguais_tem_cosseno_1_e_perpendiculares_tem_0():
+    assert abs(esqueleto.similaridade_cosseno(A_DO_SLIDE, A_DO_SLIDE) - 1.0) < 1e-9
+    assert abs(esqueleto.similaridade_cosseno(
+        np.array([1.0, 0.0]), np.array([0.0, 3.0]))) < 1e-9
 
 
-def test_estado_interno_da_risco_medio_apos_duas_falhas():
-    estado = esqueleto.EstadoDaFrota()
-    estado.registrar_desfecho(_registro(udi=95, falhou_depois=1))  # primeira falha
-    assert esqueleto.decidir(_registro(udi=100), estado) == "baixo"
-    estado.registrar_desfecho(_registro(udi=97, falhou_depois=1))
-    assert esqueleto.decidir(_registro(udi=100), estado) == "medio"
+# --- 2. a euclidiana -----------------------------------------------------------
+
+def test_a_euclidiana_e_a_norma_da_diferenca():
+    valor = esqueleto.distancia_euclidiana(A_DO_SLIDE, B_DO_SLIDE)
+    assert valor is not None, "a TAREFA 2 ainda está em branco"
+    assert abs(valor - math.sqrt(6.0)) < 1e-9, (
+        f"deu {valor:.6f}; o esperado é {math.sqrt(6.0):.6f}")
+    assert esqueleto.distancia_euclidiana(A_DO_SLIDE, A_DO_SLIDE) == 0.0
 
 
-def test_a_ordem_das_condicoes_importa():
-    estado = esqueleto.EstadoDaFrota()
-    for udi in (95, 97):
-        estado.registrar_desfecho(_registro(udi=udi, falhou_depois=1))
-    leitura_critica = _registro(udi=100, rotacao=2861, torque=4.6)
-    assert esqueleto.decidir(leitura_critica, estado) == "alto", (
-        "com leitura crítica, risco alto — a condição reativa vem primeiro")
+# --- 3. a ordenação --------------------------------------------------------------
+
+def test_a_ordenacao_por_cosseno_e_do_mais_parecido_ao_menos():
+    pares = esqueleto.pares_ordenados(MATRIZ_PEQUENA)
+    assert pares is not None, "a TAREFA 3 ainda está em branco"
+    esperado = [(1, 2), (0, 2), (0, 1), (1, 3), (2, 3), (0, 3)]
+    obtido = [tuple(par) for par, _ in pares]
+    assert obtido == esperado, (
+        f"a ordem veio {obtido}; a esperada é {esperado} — a ordenação tem "
+        "de ir da similaridade MAIS ALTA para a MAIS BAIXA")
+    valores = [valor for _, valor in pares]
+    assert valores == sorted(valores, reverse=True)
 
 
-def test_o_limite_de_esforco_depende_do_tipo_de_produto():
-    estado = esqueleto.EstadoDaFrota()
-    leitura = {"desgaste": 220, "torque": 55.0}  # desgaste × torque = 12.100
-    assert esqueleto.decidir(_registro(tipo="L", **leitura), estado) == "alto"
-    assert esqueleto.decidir(_registro(tipo="H", **leitura), estado) == "baixo"
+def test_sobre_vetores_normalizados_cosseno_e_euclidiana_ordem_igual():
+    rng = np.random.default_rng(7)
+    matriz = rng.normal(size=(6, 5))
+    unitarios = matriz / np.linalg.norm(matriz, axis=1, keepdims=True)
+    por_cosseno = [tuple(par) for par, _ in esqueleto.pares_ordenados(unitarios)]
+    por_euclidiana = sorted(
+        (tuple(par) for par, _ in esqueleto.pares_ordenados(unitarios)),
+        key=lambda par: esqueleto.distancia_euclidiana(
+            unitarios[par[0]], unitarios[par[1]]))
+    assert por_cosseno == por_euclidiana, (
+        "sobre vetores normalizados as duas ordenações devem coincidir "
+        "(slide 17)")
 
 
-# --- 2. o estado interno e a janela -----------------------------------------
+# --- 4. o conjunto do pacote -------------------------------------------------------
 
-def test_falha_envelhece_fora_da_janela():
-    estado = esqueleto.EstadoDaFrota()
-    estado.registrar_desfecho(_registro(udi=80, falhou_depois=1))
-    estado.registrar_desfecho(_registro(udi=95, falhou_depois=1))
-    assert estado.falhas_recentes(100) == 1
-
-
-def test_sem_desfecho_o_estado_nao_muda():
-    estado = esqueleto.EstadoDaFrota()
-    estado.registrar_desfecho(_registro(udi=95, falhou_depois=0))
-    assert estado.falhas_recentes(100) == 0
-
-
-# --- 3. o gabarito dos 30 casos ----------------------------------------------
-
-def test_a_metrica_final_e_os_erros_dos_trinta_casos():
-    resultado = medir(esqueleto.CAMINHO_DOS_CASOS)
-    assert resultado["total"] == 30
-    assert (resultado["acertos"], round(resultado["f1"], 4)) == (12, 0.8235)
-    erros = {erro["id_caso"]: erro["decidiu"] for erro in resultado["erros"]}
-    assert erros == ERROS_ESPERADOS, (
-        "os erros são a matéria-prima da análise escrita — mudaram, muda a "
-        "análise")
-
-
-def test_esqueleto_e_baseline_dao_o_mesmo_resultado():
-    # As regras estão nos dois arquivos: uma mudança em um precisa ir para o outro.
-    resultado = medir(esqueleto.CAMINHO_DOS_CASOS)
-    copia = baseline.medir()
-    assert (resultado["f1"], resultado["erros"]) == (copia["f1"], copia["erros"])
-
-
-# --- 4. a troca do conjunto é uma linha ---------------------------------------
-
-def test_o_medidor_roda_sobre_outro_arquivo_sem_tocar_em_codigo(tmp_path):
-    casos_novos = tmp_path / "meus_casos.csv"
-    with casos_novos.open("w", encoding="utf-8", newline="") as arquivo:
-        escritor = csv.DictWriter(arquivo, fieldnames=list(_registro()))
-        escritor.writeheader()
-        escritor.writerow(_registro(udi=1, id_caso="M01"))
-        escritor.writerow(_registro(udi=2, id_caso="M02", rotacao=2861, torque=4.6,
-                                    acao_correta="alto", falhou_depois=1))
-    resultado = medir(casos_novos)
-    assert resultado["total"] == 2
-    assert resultado["acertos"] == 2
+def test_os_arquivos_do_pacote_carregam_alinhados():
+    frases, matriz = esqueleto.carregar(esqueleto.CONJUNTO)
+    assert len(frases) == len(matriz) == 200
+    assert matriz.shape[1] == 384

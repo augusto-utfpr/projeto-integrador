@@ -1,114 +1,134 @@
-"""Laboratório 06 — o agente de linha de base do AMS.
+"""Laboratório 01 — os vetores do meu domínio.
 
-O agente mais simples que resolve uma fatia do problema, SEM modelo de
-linguagem: percepção (o registro), decisão (regras explícitas), ação (o nível
-de risco) e medida (a métrica primária do `agent-spec.md`, sobre 30 casos).
+O esqueleto já carrega os vetores e já imprime a ordenação; o que falta é a
+CONTA: as duas medidas de comparação (slides 16 e 17) e a ordenação de todos
+os pares por cosseno. São as TAREFAS 1, 2 e 3, poucas linhas cada uma.
 
-Estrutura do slide 22 do D2-E4: uma função `decidir(registro, estado)` com
-duas condições — a primeira REATIVA (só a percepção do instante) e a
-segunda consultando ESTADO INTERNO (o que o agente já observou do mundo).
+Como usar:
+    1. complete as TAREFAS 1, 2 e 3;
+    2. rode:  python esqueleto.py
+    3. troque a linha NORMALIZAR para True e rode de novo — a comparação
+       "com e sem normalizar" (slide 18) é ESTA linha, e não código novo;
+    4. escolha DOIS pares que surpreenderam e anote-os em
+       `pares-surpreendentes.md` — eles voltam na D7 (slide 19);
+    5. quando estiver pronto:  python -m pytest teste.py -q
 
-Como usar (da pasta principal do projeto):
-    python medir.py
-
-As mesmas funções estão em `src/ams/baseline.py`, o caminho que a entrega
-final cobra. Se as regras mudarem aqui, elas precisam mudar lá também.
+O conjunto padrão é o de manutenção (`dados/manutencao`). Se o seu domínio
+não estiver no pacote, use a reserva: mude a linha CONJUNTO para
+"dados/generico" (o arquivo de frases e o de vetores trocam juntos).
+Nenhuma rede é chamada: os vetores já vêm calculados (ver FONTE.md).
 """
 
-from __future__ import annotations
-
-import csv
-import math
+from itertools import combinations
 from pathlib import Path
 
-# --------------------------------------------------------------------------
-# Configuração — a troca do conjunto é UMA LINHA, se as colunas forem iguais.
-# --------------------------------------------------------------------------
-CAMINHO_DOS_CASOS = "data/casos/casos-baseline.csv"
+import numpy as np
 
-# --------------------------------------------------------------------------
-# Os limites físicos, tirados da documentação do conjunto de dados AI4I 2020.
-# --------------------------------------------------------------------------
-DIFERENCA_MINIMA_K = 8.6       # diferença entre as temperaturas, em kelvin
-ROTACAO_MINIMA_RPM = 1380      # rotações por minuto
-POTENCIA_MINIMA_W = 3500       # watts
-POTENCIA_MAXIMA_W = 9000       # watts
-ESFORCO_MAXIMO = {"L": 11000, "M": 12000, "H": 13000}  # desgaste × torque, por tipo de produto
-FALHAS_PARA_ATENCAO = 2        # falhas observadas na janela → risco médio
-JANELA_DE_REGISTROS = 10       # "recentes" = dentro destes registros
-
-# --------------------------------------------------------------------------
-# Estado interno — a memória do que o agente JÁ OBSERVOU do ambiente.
-# O agente não sabe o futuro: ele acumula os desfechos que o ambiente revelou
-# até agora, dentro de uma janela de registros.
-# --------------------------------------------------------------------------
+# --- configuração (são estas linhas, e não código novo) ----------------------
+CONJUNTO = "dados/manutencao"  # a reserva do pacote: "dados/generico"
+NORMALIZAR = True             # a comparação com/sem normalização é AQUI (slide 13)
+QUANTOS = 50                   # quantos pares imprimir em cada extremo
 
 
-class EstadoDaFrota:
-    """O que o agente já observou: as falhas, dentro da janela.
+def carregar(base: str):
+    """Lê o par `<base>-frases.txt` + `<base>-vetores.npy`, alinhados por
+    índice: a frase i tem o vetor i (ver FONTE.md do pacote). Procura a
+    partir da pasta corrente e, se não achar, da pasta do laboratório."""
+    caminho_frases = caminho_vetores = None
+    for raiz in (Path(), Path(__file__).resolve().parent):
+        if (raiz / f"{base}-frases.txt").is_file() \
+                and (raiz / f"{base}-vetores.npy").is_file():
+            caminho_frases = raiz / f"{base}-frases.txt"
+            caminho_vetores = raiz / f"{base}-vetores.npy"
+            break
+    if caminho_frases is None:
+        raise SystemExit(
+            f"Não encontrei {base}-frases.txt ou {base}-vetores.npy nem na "
+            "pasta corrente nem na pasta do laboratório. Extraia o pacote "
+            "inteiro (a pasta dados/ viaja junto) ou ajuste a linha "
+            "CONJUNTO no topo do esqueleto.")
+    frases = [linha.strip() for linha in
+              caminho_frases.read_text(encoding="utf-8").splitlines()
+              if linha.strip()]
+    matriz = np.load(caminho_vetores)
+    if len(frases) != len(matriz):
+        raise SystemExit(
+            f"{len(frases)} frases contra {len(matriz)} vetores — os dois "
+            "arquivos estão desalinhados; não reordene um sem o outro.")
+    return frases, matriz
 
-    Os dados não dizem qual é a máquina, então a memória vale para todos os
-    registros observados.
+
+def preparar(matriz: np.ndarray) -> np.ndarray:
+    """Aplica a escolha da linha NORMALIZAR — o resto do código não muda.
+
+    Sem normalizar, o comprimento do vetor (frase longa) participa da
+    comparação; normalizado, sobra só a direção (slide 13).
     """
-
-    def __init__(self, janela: int = JANELA_DE_REGISTROS) -> None:
-        self._janela = janela
-        self._falhas: list[int] = []
-
-    def falhas_recentes(self, udi: int) -> int:
-        """Quantas falhas o agente viu na janela anterior ao registro `udi`."""
-        return sum(1 for falha in self._falhas if 0 < udi - falha <= self._janela)
-
-    def registrar_desfecho(self, registro: dict) -> None:
-        """O ambiente revela o desfecho do caso, sempre depois da decisão."""
-        if int(registro.get("falhou_depois", 0)) == 1:
-            self._falhas.append(registro["udi"])
+    if not NORMALIZAR:
+        return matriz
+    normas = np.linalg.norm(matriz, axis=1, keepdims=True)
+    return matriz / normas
 
 
-# --------------------------------------------------------------------------
-# A decisão — o coração do agente (slide 22)
-# --------------------------------------------------------------------------
-
-def passou_de_um_limite(registro: dict) -> bool:
-    """A leitura de agora passa de algum limite físico?"""
-    diferenca = registro["temperatura_processo"] - registro["temperatura_ar"]
-    potencia = registro["torque"] * registro["rotacao"] * 2 * math.pi / 60
-    return (
-        (diferenca < DIFERENCA_MINIMA_K and registro["rotacao"] < ROTACAO_MINIMA_RPM)
-        or potencia < POTENCIA_MINIMA_W
-        or potencia > POTENCIA_MAXIMA_W
-        or registro["desgaste"] * registro["torque"] > ESFORCO_MAXIMO[registro["tipo"]]
-    )
-
-
-def decidir(registro: dict, estado: EstadoDaFrota) -> str:
-    """Uma rodada: percepção entra, ação sai.
-
-    A ordem importa: a primeira condição que valer decide.
-    """
-    if passou_de_um_limite(registro):
-        return "alto"
-    if estado.falhas_recentes(registro["udi"]) >= FALHAS_PARA_ATENCAO:
-        return "medio"
-    return "baixo"
+# =============================================================================
+# TAREFA 1 — a similaridade de cosseno (slide 16): o produto escalar dividido
+# pelo produto das duas normas. Duas linhas com np.dot e np.linalg.norm.
+def similaridade_cosseno(a, b):
+    produto = np.dot(a, b)
+    normas = np.linalg.norm(a) * np.linalg.norm(b)
+    if normas == 0:
+        raise ValueError("vetor de norma zero: a similaridade não se define")
+    return float(produto / normas)
+    
+# TAREFA 2 — a distância euclidiana (slide 17): a norma da diferença. Uma linha.
+def distancia_euclidiana(a, b):
+    return float(np.linalg.norm(a - b))
 
 
-def carregar_casos(caminho: str | Path) -> list[dict]:
-    """Lê os casos rotulados, na ordem do conjunto de dados — a ordem importa,
-    porque o estado interno se acumula caso a caso. encoding utf-8-sig:
-    tolera o BOM que o Excel costuma gravar."""
-    with Path(caminho).open(encoding="utf-8-sig", newline="") as arquivo:
-        casos = list(csv.DictReader(arquivo))
-    for registro in casos:
-        for coluna in ("udi", "rotacao", "desgaste", "falhou_depois"):
-            registro[coluna] = int(registro[coluna])
-        for coluna in ("temperatura_ar", "temperatura_processo", "torque"):
-            registro[coluna] = float(registro[coluna])
-    casos.sort(key=lambda registro: registro["udi"])
-    return casos
+# TAREFA 3 — a ordenação do slide 18: para TODO par de índices (i, j) com
+# i < j, calcule a similaridade de cosseno e devolva a lista de pares
+# [((i, j), valor), ...] ordenada da similaridade MAIS ALTA para a MAIS BAIXA.
+# (o módulo `itertools` já está importado lá em cima)
+def pares_ordenados(matriz):
+    pares = [((i, j), similaridade_cosseno(matriz[i], matriz[j]))
+            for i, j in combinations(range(len(matriz)), 2)]
+    pares.sort(key=lambda item: item[1], reverse=True)
+    return pares
+# =============================================================================
+
+
+def resumo(texto: str, n: int = 44) -> str:
+    return texto if len(texto) <= n else texto[: n - 1] + "…"
 
 
 if __name__ == "__main__":
-    from medir import medir_e_imprimir
+    frases, matriz = carregar(CONJUNTO)
+    prontos = preparar(matriz)
+    pares = pares_ordenados(prontos)
+    if pares is None:
+        raise SystemExit(
+            "As TAREFAS 1, 2 e 3 ainda estão em branco — procure a marca "
+            "TAREFA no esqueleto.py e complete as três funções.")
 
-    medir_e_imprimir(CAMINHO_DOS_CASOS, decidir, EstadoDaFrota)
+    print(f"conjunto: {CONJUNTO} · {len(frases)} frases · "
+          f"{matriz.shape[1]} dimensões")
+    print(f"normalizar: {NORMALIZAR}  (troque a linha NORMALIZAR e rode de "
+          f"novo — a comparação do slide 18 é esta linha)")
+    print()
+
+    pares = [(par, float(valor)) for par, valor in pares]
+    extremos = [("mais parecidos (por cosseno):", pares[:QUANTOS]),
+                ("mais distantes (por cosseno):", pares[-QUANTOS:][::-1])]
+    for titulo, fatia in extremos:
+        print(titulo)
+        for posicao, ((i, j), valor) in enumerate(fatia, start=1):
+            euclidiana = distancia_euclidiana(prontos[i], prontos[j])
+            distancia = f"{float(euclidiana):.4f}" if euclidiana is not None else "—"
+            print(f"  {posicao:2d}. cos {valor:.4f}  eucl {distancia}  "
+                  f"({i:3d}, {j:3d}) "
+                  f"\"{resumo(frases[i])}\" / \"{resumo(frases[j])}\"")
+        print()
+
+    print("agora: escolha DOIS pares que surpreenderam — um PRÓXIMO sem razão "
+          "aparente e um DISTANTE que deveria estar junto (slide 19) — e "
+          "anote-os em pares-surpreendentes.md. Eles voltam na D7.")
