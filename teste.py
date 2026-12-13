@@ -1,23 +1,18 @@
-"""Testes do Laboratório 04 — o que o mapa promete, conferido.
+"""Testes do Laboratório 05 — a prova de que o intervalo é o do kit, com semente.
 
-Como usar (da pasta do laboratório):
-    python -m pytest teste.py -q
+Como usar (da pasta do laboratório, depois de preencher as anotações):
+    python teste.py                             # confere anotacoes-intervalo.md
+    python teste.py outro-arquivo.md            # ou confere outro arquivo
+    python -m pytest teste.py -q                # a mesma conferência pelo pytest
 
-O que cada família confere:
+Duas famílias:
 
-  1. A CONFERÊNCIA — o seu cosseno é o do slide 16 e os números dos pares
-     exemplares batem com a medida no espaço original (par que confirma e
-     par que NÃO confirma — o critério do slide 52 precisa dos dois);
-  2. A TRANSFORMAÇÃO FIXA — projetar o conjunto inteiro, vetor a vetor,
-     reproduz o mapa de componentes principais (a resposta da pergunta 4
-     do slide 53: PCA posiciona ponto novo; a vizinhança, não);
-  3. O DETERMINISMO — a vizinhança com a MESMA semente reproduz o mapa
-     (e por isso a semente vai declarada na figura) e muda com outra
-     semente (slide 54);
-  4. A ESCOLHA DO SLIDE 55 — normalizar ou não muda o mapa, medida pela
-     correlação das distâncias entre os dois mapas;
-  5. O FECHAMENTO — pares-conferidos.md com os três pares conferidos, as
-     quatro respostas do slide 53 e o caso em que o mapa enganou.
+  1. AS TAREFAS — a chamada ao kit devolve o intervalo esperado para a
+     demonstração (semente fixa, resultado reprodutível), a metade é a
+     primeira metade das linhas e a razão é largura/largura;
+  2. AS ANOTAÇÕES — o critério do slide 20 e as quatro perguntas do
+     slide 21: semente registrada (o programa faz), larguras anotadas (o
+     programa faz) e as quatro respostas escritas (você faz).
 
 Se os testes falham citando `...` (Ellipsis), as TAREFAS ainda estão em
 branco — esse é o estado de partida.
@@ -26,6 +21,8 @@ branco — esse é o estado de partida.
 from __future__ import annotations
 
 import importlib.util
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -38,142 +35,136 @@ esqueleto = importlib.util.module_from_spec(_spec)
 sys.modules["esqueleto"] = esqueleto
 _spec.loader.exec_module(esqueleto)  # type: ignore[union-attr]
 
-# Os pares exemplares desta máquina e semente: (35, 36) são vizinhos no
-# mapa e o cosseno original CONFIRMA; (60, 77) são vizinhos no mapa e o
-# cosseno original NÃO confirma — o caso de engano do critério do slide 52.
-PAR_CONFIRMA = (35, 36)
-COS_CONFIRMA = 0.9780
-PAR_ENGANO = (60, 77)
-COS_ENGANO = 0.1228
-
-_FRASES, MATRIZ = esqueleto.carregar("manutencao")
-CRUDA = esqueleto.preparar(MATRIZ, normalizar=False)
-NORMALIZADA = esqueleto.preparar(MATRIZ, normalizar=True)
+# O gabarito da demonstração: kit do B01, semente 20260901 — reproduzível.
+DEMO_A = np.asarray(esqueleto.carregar_demo()[1][0])
 
 
-# --- 1. a conferência ----------------------------------------------------------
-
-def test_o_cosseno_e_o_do_slide_16():
-    assert esqueleto.similaridade_cosseno(NORMALIZADA[7], NORMALIZADA[7]) is not None, \
-        "a TAREFA 1 ainda está em branco"
-    assert abs(float(esqueleto.similaridade_cosseno(NORMALIZADA[7],
-                                                    NORMALIZADA[7])) - 1.0) < 1e-9
-    ortogonal = np.array([1.0, 0.0, 0.0])
-    assert abs(float(esqueleto.similaridade_cosseno(ortogonal,
-                                                    np.array([0.0, 2.0, 0.0])))) < 1e-9
-
-
-def test_os_pares_exemplares_batem_com_o_espaco_original():
-    obtido_confirma = float(esqueleto.similaridade_cosseno(
-        NORMALIZADA[PAR_CONFIRMA[0]], NORMALIZADA[PAR_CONFIRMA[1]]))
-    obtido_engano = float(esqueleto.similaridade_cosseno(
-        NORMALIZADA[PAR_ENGANO[0]], NORMALIZADA[PAR_ENGANO[1]]))
-    assert abs(obtido_confirma - COS_CONFIRMA) < 2e-4, (
-        f"o par {PAR_CONFIRMA} deu {obtido_confirma:.4f}; o esperado é "
-        f"{COS_CONFIRMA:.4f} — a conferência precisa medir no espaço ORIGINAL")
-    assert abs(obtido_engano - COS_ENGANO) < 2e-4, (
-        f"o par {PAR_ENGANO} deu {obtido_engano:.4f}; o esperado é "
-        f"{COS_ENGANO:.4f} (o caso em que o mapa engana)")
+def test_o_intervalo_da_variante_usa_o_kit_com_a_semente():
+    calculo = esqueleto.intervalo_da_variante(DEMO_A)
+    assert calculo is not None, "a TAREFA 1 ainda está em branco"
+    assert calculo.semente == esqueleto.SEMENTE, (
+        "a semente não foi a fixa do laboratório — o professor não consegue "
+        "conferir o seu intervalo")
+    assert abs(calculo.estimativa - 0.7167) < 1e-3, (
+        f"a taxa da demonstração deu {calculo.estimativa:.4f}; a variante A "
+        "acerta 43 de 60 (0,7167)")
+    assert abs(calculo.inferior - 0.6000) < 1e-3, (
+        f"o limite inferior deu {calculo.inferior:.4f}; com a semente "
+        "20260901 o esperado é 0,6000")
+    assert abs(calculo.superior - 0.8333) < 1e-3, (
+        f"o limite superior deu {calculo.superior:.4f}; o esperado é 0,8333")
 
 
-def test_a_conferencia_devolve_os_dois_vereditos():
-    resultados = dict(esqueleto.conferir_pares(
-        [PAR_CONFIRMA, PAR_ENGANO], NORMALIZADA))
-    assert resultados[PAR_CONFIRMA] >= 0.5
-    assert resultados[PAR_ENGANO] < 0.5
+def test_os_numeros_da_metade_sistematica_da_demo():
+    _, vetores = esqueleto.carregar_demo()
+    metade_a = esqueleto.intervalo_da_variante(
+        esqueleto.primeira_metade(vetores[0]))
+    assert abs(metade_a.largura - 0.3333) < 1e-3, (
+        f"a largura da metade deu {metade_a.largura:.4f}; o esperado com a "
+        "semente 20260901 é 0,3333")
 
 
-# --- 2. a transformação fixa ------------------------------------------------------
-
-def test_posicionar_novo_reproduz_o_mapa():
-    pontos, modelo = esqueleto.reduzir_pca(NORMALIZADA)
-    assert esqueleto.posicionar_novo(NORMALIZADA[7], modelo) is not None, \
-        "a TAREFA 2 ainda está em branco"
-    reprojetado = np.array([esqueleto.posicionar_novo(vetor, modelo)
-                            for vetor in NORMALIZADA])
-    assert np.allclose(reprojetado, pontos), (
-        "posicionar_novo não reproduz o mapa — a projeção do ponto novo "
-        "é (vetor − centro) @ componentes (a transformação é FIXA, slide 53)")
+def test_a_metade_e_a_amostra_sistematica_das_linhas():
+    metade = esqueleto.primeira_metade(DEMO_A)
+    assert metade is not None, "a TAREFA 2 ainda está em branco"
+    assert len(metade) == len(DEMO_A) // 2 == 30
+    assert np.array_equal(metade, DEMO_A[::2]), (
+        "a metade não é a amostra sistemática (linhas alternadas) — ela "
+        "precisa ser determinística para o professor conferir")
 
 
-# --- 3. o determinismo ------------------------------------------------------------
-
-def test_a_vizinhanca_reproduz_com_a_mesma_semente():
-    primeira = esqueleto.reduzir_vizinhanca(NORMALIZADA, esqueleto.SEMENTE_PADRAO)
-    segunda = esqueleto.reduzir_vizinhanca(NORMALIZADA, esqueleto.SEMENTE_PADRAO)
-    assert np.allclose(primeira, segunda), (
-        "a mesma semente deu mapas diferentes — sem isso a figura declarada "
-        "não pode ser reproduzida (slide 54)")
+def test_a_razao_das_larguras_e_largura_sobre_largura():
+    razao = esqueleto.razao_de_larguras(0.20, 0.30)
+    assert razao is not None, "a TAREFA 3 ainda está em branco"
+    assert abs(razao - 1.5) < 1e-12, (
+        f"a razão deu {razao}; largura da metade dividido pela largura "
+        "do inteiro")
 
 
-def test_a_vizinhanca_muda_com_outra_semente():
-    primeira = esqueleto.reduzir_vizinhanca(NORMALIZADA, esqueleto.SEMENTE_PADRAO)
-    outra = esqueleto.reduzir_vizinhanca(NORMALIZADA, 42)
-    assert float(np.abs(primeira - outra).mean()) > 1.0, (
-        "sementes diferentes devolveram mapas iguais — o slide 54 afirma o "
-        "contrato: duas execuções PODEM dar figuras diferentes")
+def test_a_razao_media_da_demo_fica_perto_de_raiz_de_dois():
+    _, vetores = esqueleto.carregar_demo()
+    razoes = []
+    for coluna in vetores:
+        inteiro = esqueleto.intervalo_da_variante(coluna)
+        metade = esqueleto.intervalo_da_variante(
+            esqueleto.primeira_metade(coluna))
+        razoes.append(esqueleto.razao_de_larguras(inteiro.largura,
+                                                  metade.largura))
+    media = sum(razoes) / len(razoes)
+    assert 1.2 < media < 1.65, (
+        f"a razão média das larguras foi {media:.2f}; com metade dos casos "
+        "ela deve ficar perto de raiz de dois (1,41), não perto de 2")
 
 
-# --- 4. a escolha do slide 55 -------------------------------------------------------
+# --- as anotações ------------------------------------------------------------
 
-def _correlacao_de_distancias(a, b):
-    indice = np.triu_indices(len(a), k=1)
-    da = np.linalg.norm(a[indice[0]] - a[indice[1]], axis=1)
-    db = np.linalg.norm(b[indice[0]] - b[indice[1]], axis=1)
-    return float(np.corrcoef(da, db)[0, 1])
+def _conteudo_real(texto: str) -> str:
+    return re.sub(r"[_.\-]+", " ", texto).strip()
 
 
-def test_normalizar_ou_nao_muda_o_mapa():
-    mapa_crudo, _ = esqueleto.reduzir_pca(CRUDA)
-    mapa_normalizado, _ = esqueleto.reduzir_pca(NORMALIZADA)
-    correlacao = _correlacao_de_distancias(mapa_crudo, mapa_normalizado)
-    assert 0.55 <= correlacao <= 0.75, (
-        f"a correlação das distâncias entre os dois mapas deu {correlacao:.3f}; "
-        "a medida nestes conjuntos é ≈0,66: a escolha do slide 55 muda o mapa "
-        "de verdade — e por isso ela vai registrada na figura")
+def _respostas_em(bloco: str) -> list[str]:
+    respostas, capturando, atual = [], False, []
+    for linha in bloco.splitlines():
+        tira = linha.strip()
+        if tira == "R:" or tira.startswith("R: "):
+            if capturando:
+                respostas.append(" ".join(atual))
+            capturando, atual = True, []
+            mesma_linha = tira[2:].strip()
+            if mesma_linha:
+                atual.append(mesma_linha)
+        elif capturando:
+            if tira:
+                atual.append(tira)
+            else:
+                respostas.append(" ".join(atual))
+                capturando = False
+    if capturando:
+        respostas.append(" ".join(atual))
+    return respostas
 
 
-# --- 5. o fechamento ----------------------------------------------------------------
-
-def _pendencias():
-    """O que falta para o critério do slide 52, sobre o arquivo de conferência."""
-    caminho = Path("pares-conferidos.md")
-    if not caminho.is_file():
-        return ["pendências: pares-conferidos.md não existe — rode primeiro "
-                "python esqueleto.py (e depois com --pares), responda e rode "
-                "este teste de novo."]
-    corpo = caminho.read_text(encoding="utf-8")
-    linhas = corpo.splitlines()
-    na_tabela = [linha for linha in linhas if linha.startswith("| (")]
-    pendencias = []
-    if len(na_tabela) < 3:
-        pendencias.append(
-            f"pendências: a tabela do passo 4 tem {len(na_tabela)} par(es) "
-            "conferido(s); o slide 52 pede TRÊS — rode com --pares.")
-    marcados = 0
-    for posicao, linha in enumerate(linhas):
-        alvo = linha.strip()
-        seguinte = linhas[posicao + 1].strip() if posicao + 1 < len(linhas) else ""
-        if alvo.startswith("R:") and (alvo[2:].strip() or seguinte):
-            marcados += 1
-    if marcados < 5:
-        pendencias.append(
-            f"pendências: faltam respostas ({marcados} de 5 — as quatro "
-            "perguntas do slide 53 e o caso em que o mapa enganou).")
-    return pendencias
+def verificar(caminho: str | Path = "anotacoes-intervalo.md") -> list[str]:
+    """A lista de pendências; lista vazia = critério do slide 20 cumprido."""
+    arquivo = Path(caminho)
+    if not arquivo.is_file():
+        return [
+            f"Não existe {arquivo} — rode primeiro python esqueleto.py "
+            "(com o seu acertos.csv ou com --demo), responda as quatro "
+            "perguntas e rode este teste de novo."
+        ]
+    texto = arquivo.read_text(encoding="utf-8")
+    problemas = []
+    if "intervalo 95%" not in texto or "largura" not in texto:
+        problemas.append(
+            "as larguras não estão no arquivo — o anotações-intervalo.md "
+            "precisa vir do esqueleto")
+    if "semente" not in texto:
+        problemas.append(
+            "a semente não está registrada — o passo 5 do slide 20 exige "
+            "que ela viaje com o resultado")
+    inicio = texto.find("**1.")
+    respostas = _respostas_em(texto[inicio:]) if inicio >= 0 else []
+    if len(respostas) < 4 or not all(_conteudo_real(r) for r in respostas):
+        problemas.append(
+            "as quatro perguntas do slide 21 precisam de resposta escrita — "
+            "a última delas em uma frase defensável")
+    return problemas
 
 
-def test_o_arquivo_de_conferencia_esta_fechado():
-    pendencias = _pendencias()
-    assert not pendencias, "\n".join(pendencias)
+def test_anotacoes_fechadas():
+    problemas = verificar()
+    assert not problemas, "pendências: " + " | ".join(problemas)
 
 
 if __name__ == "__main__":
-    pendencias = _pendencias()
-    if pendencias:
-        print("pares-conferidos.md ainda não está fechado:")
-        for pendencia in pendencias:
-            print(f"  - {pendencia}")
+    alvo = sys.argv[1] if len(sys.argv) > 1 else "anotacoes-intervalo.md"
+    problemas = verificar(alvo)
+    if problemas:
+        print(f"{alvo} ainda não está fechado — {len(problemas)} pendência(s):")
+        for problema in problemas:
+            print(f"  - {problema}")
         raise SystemExit(1)
-    print("pares-conferidos.md fechado: três pares conferidos, as quatro "
-          "perguntas e o caso de engano registrados.")
+    print(f"{alvo}: critério do slide 20 cumprido — intervalos calculados, "
+          "semente registrada, comparação de largura com metade dos casos, "
+          "quatro perguntas respondidas.")

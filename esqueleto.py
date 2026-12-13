@@ -1,430 +1,244 @@
-"""Laboratório 04 — o mapa do meu domínio (a janela do E2).
+"""Laboratório 05 — o intervalo do meu número.
 
-Os slides 52 e 53 do D3-E2 prometem: reduzir os vetores a duas dimensões
-pelos DOIS métodos, desenhar os dois mapas lado a lado, escolher três pares
-vizinhos no mapa e conferir o cosseno real, e anotar um caso em que o mapa
-enganou. O código de redução e desenho é o do pacote (é o que o slide 52
-diz que ele traz); o que falta é o SEU: a medida de conferência — o cosseno
-que você já escreveu no lab-01 — e a projeção do vetor novo.
+O que falta para a sua taxa de acerto virar um intervalo de confiança
+cabe em três TAREFAS pequenas — a conta em si é o `reamostragem.py` do kit
+(o `comum/` do pacote), as oito linhas do slide 19 do D3-E3. Ninguém
+reimplementa reamostragem aqui.
 
 Como usar:
-    1. complete as TAREFAS 1 e 2;
-    2. rode:  python esqueleto.py manutencao   (ou generico, ou o seu
-       domínio) — ele gera os DOIS mapas em `mapa-do-espaco.png`, os
-       pontos em `mapa-pontos.csv` e escreve `pares-conferidos.md`;
-    3. escolha no mapa três pares de pontos VIZINHOS e passe os índices:
+    1. complete as TAREFAS 1, 2 e 3;
+    2. rode sobre o SEU vetor de acertos (uma linha por caso, uma coluna
+       por variante, 0 errou / 1 acertou):
 
-           python esqueleto.py manutencao --pares 4,9 22,77 150,181
+           python esqueleto.py caminho/do/acertos.csv
 
-       ele imprime o cosseno ORIGINAL de cada par (o passo 4 do slide 52);
-    4. a pergunta 4 do slide 53 (o vetor novo) demonstra-se com:
+    3. sem o seu conjunto ainda? rode com a demonstração do kit:
 
-           python esqueleto.py manutencao --novo 105
+           python esqueleto.py --demo
 
-    5. registre no `pares-conferidos.md` as quatro respostas e o caso em
-       que o mapa enganou, e confira:  python -m pytest teste.py -q
+    4. o programa escreve `anotacoes-intervalo.md` com os números prontos
+       (larguras, razão da metade e a SEMENTE registrada — slide 20,
+       passo 5); responda as quatro perguntas dele e confira:
 
-A normalização é escolha sua (--sem-normalizar; o slide 55 manda
-registrar qual foi feita), e a semente do método de vizinhança é fixa
-(--semente, padrão 20260901) e vai declarada NA FIGURA — o slide 54
-afirma que duas execuções podem dar figuras diferentes; com a semente
-declarada, qualquer um reproduz a sua. Nenhuma rede é chamada.
+           python teste.py
+
+A semente é fixa e aparece na saída: sem ela o professor não confere o
+intervalo que você reportou (regra do curso: todo número é reproduzível).
 """
 
 import argparse
+import csv
+import sys
 from pathlib import Path
 
 import numpy as np
 
-try:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-except ImportError:
-    raise SystemExit(
-        "Este laboratório desenha mapas e precisa do matplotlib e do "
-        "scikit-learn — eles fazem parte do stack da disciplina, mas não "
-        "estão instalados neste ambiente.")
-
-try:
-    from sklearn.manifold import TSNE
-except ImportError:
-    raise SystemExit(
-        "Este laboratório desenha mapas e precisa do matplotlib e do "
-        "scikit-learn — eles fazem parte do stack da disciplina, mas não "
-        "estão instalados neste ambiente.")
-
 _AQUI = Path(__file__).resolve().parent
+for _caminho in (_AQUI / "comum", _AQUI.parent / "comum"):
+    if (_caminho / "reamostragem.py").is_file():
+        sys.path.insert(0, str(_caminho))
+        break
+else:
+    raise SystemExit(
+        "Não encontrei o comum/ do kit (reamostragem.py) nem ao lado deste "
+        "arquivo nem na pasta de cima — extraia o pacote inteiro, com a "
+        "pasta comum/ que viaja junto.")
 
-SEMENTE_PADRAO = 20260901
-PERPLEXIDADE = 30
+from reamostragem import intervalo  # noqa: E402  (o kit do B01 — não reimplementar)
 
-CONJUNTOS_DO_PACOTE = {"manutencao": "dados/manutencao", "generico": "dados/generico"}
+SEMENTE = 20260901
+NIVEL = 0.95
+RAIZ_DE_DOIS = 2.0 ** 0.5
 
 
-def carregar(nome: str):
-    """Resolve o conjunto e lê o par `<base>-frases.txt` +
-    `<base>-vetores.npy`, alinhados por índice (ver FONTE.md). Aceita o
-    nome curto de um conjunto do pacote (`manutencao`, `generico`) ou um
-    caminho base próprio — o domínio de cada um entra por aqui, sem
-    rede."""
-    base = CONJUNTOS_DO_PACOTE.get(nome, nome)
-    caminho_frases = caminho_vetores = None
-    for raiz in (Path(), _AQUI):
-        if (raiz / f"{base}-frases.txt").is_file() \
-                and (raiz / f"{base}-vetores.npy").is_file():
-            caminho_frases = raiz / f"{base}-frases.txt"
-            caminho_vetores = raiz / f"{base}-vetores.npy"
-            break
-    if caminho_frases is None:
-        conhecidos = " e ".join(sorted(CONJUNTOS_DO_PACOTE))
+def carregar(caminho: str):
+    """Lê o arquivo de acertos: uma linha por caso, uma coluna por
+    variante, com 0 (errou) ou 1 (acertou)."""
+    caminho_ = Path(caminho)
+    if not caminho_.is_file():
         raise SystemExit(
-            f"Não encontrei {base}-frases.txt e {base}-vetores.npy nem na "
-            f"pasta corrente nem na pasta do laboratório. Os conjuntos do "
-            f"pacote são {conhecidos}; para o SEU domínio, aponte o caminho "
-            "base dos seus dois arquivos (eles viajam sempre juntos).")
-    frases = [linha.strip() for linha in
-              caminho_frases.read_text(encoding="utf-8").splitlines()
-              if linha.strip()]
-    matriz = np.load(caminho_vetores).astype(np.float64)
-    if len(frases) != len(matriz):
+            f"Não encontrei {caminho}. Rode apontando o seu arquivo de "
+            "acertos (uma linha por caso, uma coluna por variante, valores "
+            "0/1) ou use a demonstração do kit: python esqueleto.py --demo")
+    with caminho_.open(encoding="utf-8-sig", newline="") as arquivo:
+        leitor = csv.reader(arquivo)
+        nomes = next(leitor, [])
+        linhas = [linha + [""] * (len(nomes) - len(linha)) for linha in leitor]
+    if not nomes or not linhas:
         raise SystemExit(
-            f"{len(frases)} frases contra {len(matriz)} vetores — os dois "
-            "arquivos estão desalinhados; não reordene um sem o outro.")
-    return frases, matriz
-
-
-def preparar(matriz: np.ndarray, normalizar: bool) -> np.ndarray:
-    """Aplica a ESCOLHA do slide 55: sem normalizar, o comprimento do
-    vetor participa da redução; normalizado, sobra só a direção. A
-    escolha vai registrada na figura e no pares-conferidos.md."""
-    if not normalizar:
-        return matriz
-    normas = np.linalg.norm(matriz, axis=1, keepdims=True)
-    return matriz / normas
-
-
-def reduzir_pca(matriz: np.ndarray):
-    """Componentes principais (slide 51): gira o espaço e mantém as
-    direções de maior variação. Preserva a estrutura GLOBAL, é rápida e
-    DETERMINÍSTICA — e é uma transformação FIXA: o modelo devolvido
-    (`centro` e `componentes`) projeta um vetor novo sem refazer o mapa,
-    que é a resposta da pergunta 4 do slide 53."""
-    centro = matriz.mean(axis=0)
-    x = matriz - centro
-    _, _, vt = np.linalg.svd(x, full_matrices=False)
-    componentes = vt[:2].T
-    return x @ componentes, {"centro": centro, "componentes": componentes}
-
-
-def reduzir_vizinhanca(matriz: np.ndarray, semente: int) -> np.ndarray:
-    """O método de vizinhança (slide 51): tenta manter juntos os pontos
-    que já eram vizinhos, produzindo grupos visualmente claros — mas a
-    distância ENTRE grupos no mapa não significa quase nada, e a posição
-    de um ponto novo não existe sem refazer o mapa inteiro (slide 53).
-    A semente é obrigatória e declarada: duas execuções com sementes
-    diferentes dão figuras diferentes (slide 54)."""
-    # No scikit-learn 1.9+, init="pca" usa svd_solver="full" (determinístico)
-    # para matrizes pequenas (200x384) e ignora random_state; init="random"
-    # garante que a semente controle a figura (slide 54).
-    return TSNE(n_components=2, init="random", random_state=semente,
-                perplexity=PERPLEXIDADE).fit_transform(matriz)
-
-
-# =============================================================================
-# TAREFA 1 — a medida de conferência (slide 16): a similaridade de cosseno,
-# a MESMA que você escreveu no lab-01 — produto escalar dividido pelo
-# produto das duas normas. Uma linha, com np.dot e np.linalg.norm.
-def similaridade_cosseno(a, b):
-    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
-
-
-# TAREFA 2 — a projeção do vetor novo (pergunta 4 do slide 53): o mapa de
-# componentes principais é uma transformação FIXA, então posicionar um
-# vetor novo é UMA linha — subtraia o centro e multiplique pelas
-# componentes do modelo:
-#     (vetor - modelo["centro"]) @ modelo["componentes"]
-def posicionar_novo(vetor, modelo):
-    return (np.asarray(vetor, dtype=float) - modelo["centro"]) @ modelo["componentes"]
-# =============================================================================
-
-
-def conferir_pares(pares, matriz):
-    """A conferência automática do passo 4 do slide 52: para cada par de
-    índices escolhido NO MAPA, imprime o cosseno ORIGINAL — a vizinhança
-    visual se confirma ou não no espaço de 384 dimensões, e nunca ao
-    contrário. Devolve [(par, cosseno), ...]."""
-    resultados = []
-    for i, j in pares:
-        valor = similaridade_cosseno(matriz[i], matriz[j])
-        if valor is None:
-            resultados.append(((i, j), None))
-            print(f"  ({i:3d}, {j:3d}) cos —  (a TAREFA 1 está em branco)")
-            continue
-        resultados.append(((i, j), float(valor)))
-        veredito = "confirma" if float(valor) >= 0.5 else "NÃO confirma"
-        print(f"  ({i:3d}, {j:3d}) cos {float(valor):+.4f}  {veredito}")
-    return resultados
-
-
-def _ler_pares(pedacos):
-    """Lê ['4,9', '22,77', '150,181'] — ou tudo em um argumento só,
-    '4,9 22,77 150,181' — e devolve [(4, 9), (22, 77), (150, 181)]."""
-    texto = " ".join(pedacos)
-    pares = []
-    for pedaco in texto.replace(";", " ").split():
-        partes = pedaco.split(",")
-        if len(partes) != 2:
+            f"{caminho} está sem cabeçalho ou sem linhas — não há o que "
+            "reamostrar.")
+    vetores = []
+    for i, nome in enumerate(nomes):
+        valores = [linha[i].strip() for linha in linhas]
+        ruins = [v for v in valores if v not in ("0", "1")]
+        if ruins:
             raise SystemExit(
-                f"par inválido: {pedaco!r} — o formato é --pares 4,9 22,77 "
-                "150,181 (dois índices por par, separados por vírgula).")
-        pares.append((int(partes[0]), int(partes[1])))
-    return pares
+                f"a coluna {nome!r} tem valores que não são 0 nem 1 "
+                f"(ex.: {ruins[0]!r}) — o vetor de acertos tem um valor por "
+                "caso; métrica contínua usa o mesmo kit com outra estatística.")
+        vetores.append(np.array([float(v) for v in valores]))
+    return nomes, vetores
 
 
-def desenhar(pontos_pca, pontos_tsne, conjunto: str, normalizar: bool,
-             semente: int, arquivo: str = "mapa-do-espaco.png"):
-    """Os dois mapas lado a lado (passo 3 do slide 52), com os índices
-    anotados para o passo 4. A escolha de normalização e a SEMENTE vão
-    declaradas na própria figura (slide 54)."""
-    figura, eixos = plt.subplots(1, 2, figsize=(14.0, 7.0))
-    normalizacao = "normalizado" if normalizar else "sem normalizar"
-    for eixo, pontos, titulo in (
-            (eixos[0], pontos_pca, "componentes principais (determinístico)"),
-            (eixos[1], pontos_tsne,
-             f"vizinhança — t-SNE, semente {semente}")):
-        eixo.scatter(pontos[:, 0], pontos[:, 1], s=14, alpha=0.75)
-        for indice, (x, y) in enumerate(pontos):
-            eixo.annotate(str(indice), (x, y), fontsize=5, alpha=0.65)
-        eixo.set_title(titulo, fontsize=10)
-        eixo.set_xticks(())
-        eixo.set_yticks(())
-    figura.suptitle(
-        f"O mapa do meu domínio — {conjunto} · {normalizacao} (slide 55) · "
-        f"duas reduções do mesmo conjunto de {len(pontos_pca)} vetores",
-        fontsize=12)
-    figura.tight_layout()
-    figura.savefig(arquivo, dpi=150)
-    plt.close(figura)
-    return arquivo
+def carregar_demo():
+    """O par de demonstração do kit (60 casos, a tabela do slide 8 do
+    D3-E4), embaralhado com semente fixa para as duas metades terem
+    acertos e erros — a mesma permutação para as duas variantes, para o
+    pareado continuar pareado."""
+    from demonstracao import VETOR_A, VETOR_B, SEMENTE_DE_DEMONSTRACAO
+    rng = np.random.default_rng(SEMENTE_DE_DEMONSTRACAO)
+    ordem = rng.permutation(len(VETOR_A))
+    a = np.asarray(VETOR_A, dtype=float)[ordem]
+    b = np.asarray(VETOR_B, dtype=float)[ordem]
+    return ["variante_a", "variante_b"], [a, b]
 
 
-def _pontos_csv(pontos_pca, pontos_tsne, frases, arquivo="mapa-pontos.csv"):
-    """As coordenadas com os índices e as frases — para escolher os pares
-    do passo 4 sem adivinhar número pequeno na figura."""
-    linhas = ["indice,x_pca,y_pca,x_vizinhanca,y_vizinhanca,frase"]
-    for indice, frase in enumerate(frases):
-        linhas.append(
-            f"{indice},{pontos_pca[indice, 0]:.4f},{pontos_pca[indice, 1]:.4f},"
-            f"{pontos_tsne[indice, 0]:.4f},{pontos_tsne[indice, 1]:.4f},"
-            f"\"{frase}\"")
-    Path(arquivo).write_text("\n".join(linhas) + "\n",
-                             encoding="utf-8", newline="\n")
-    return arquivo
+# =============================================================================
+# TAREFA 1 — o intervalo da taxa da variante: UMA chamada ao kit do B01,
+# passando a semente fixa deste laboratório (slide 20, passo 5).
+def intervalo_da_variante(coluna):
+    return intervalo(coluna, semente=SEMENTE)
 
 
-def _documento(conjunto, quantas_dimensoes, normalizar, semente, resultados):
-    tudo_confirmou = all(valor >= 0.5 for _, valor in resultados
-                         if valor is not None) and bool(resultados)
-    linhas = [
-        "# O mapa do meu domínio — conferência (Laboratório 04)",
-        "",
-        f"Conjunto: {conjunto} · {quantas_dimensoes} dimensões antes da redução",
-        f"Escolha registrada (slide 55): {'normalizado' if normalizar else 'SEM normalizar'}"
-        f" · semente da vizinhança: {semente}",
-        "Mapas: mapa-do-espaco.png (componentes principais à esquerda,"
-        " vizinhança à direita) · pontos: mapa-pontos.csv",
-        "",
-        "## Passo 4 — os três pares que você escolheu no mapa (slide 52)",
-        "",
-    ]
-    if resultados:
-        linhas.append("| par | cosseno original | a vizinhança visual |")
-        linhas.append("|---|---|---|")
-        for (i, j), valor in resultados:
-            if valor is None:
-                linhas.append(f"| ({i}, {j}) | — | (TAREFA 1 em branco) |")
-                continue
-            veredito = "confirma" if valor >= 0.5 else "NÃO confirma"
-            linhas.append(f"| ({i}, {j}) | {valor:+.4f} | {veredito} |")
-    else:
-        linhas.append(
-            "Ainda sem pares: escolha no mapa três pares de pontos "
-            "VIZINHOS e rode de novo com, por exemplo,")
-        linhas.append("`python esqueleto.py " + conjunto +
-                      " --pares 4,9 22,77 150,181`")
-    linhas += [
-        "",
-        "## As quatro perguntas do slide 53",
-        "",
-        "1. Os dois métodos produzem os mesmos agrupamentos?",
-        "R:",
-        "",
-        "2. Há grupo que só aparece em um deles?",
-        "R:",
-        "",
-        "3. Os vizinhos visuais confirmam no cosseno original?",
-        "R:",
-        "",
-        "4. O que aconteceria com um vetor novo, fora do conjunto?",
-        "R:",
-        "",
-    ]
-    if tudo_confirmou and resultados:
-        linhas += [
-            "Todos os seus pares confirmaram — procure um par entre GRUPOS",
-            "diferentes do mapa de vizinhança (colados na figura, de assuntos",
-            "distantes) e confira também ele; o slide 52 espera ao menos um",
-            "que não confirma. Se de fato todos confirmarem no SEU domínio,",
-            "anote isso: é um resultado sobre o seu conjunto, não um erro.",
-            "",
-        ]
-    linhas += [
-        "## O caso em que o mapa enganou (critério do slide 52)",
-        "",
-        "Par e o que a figura sugeria, e o que o cosseno original disse:",
-        "",
-        "R:",
-        "",
-    ]
-    return "\n".join(linhas)
+# TAREFA 2 — a metade dos casos do passo 4: metade SISTEMÁTICA (as linhas
+# alternadas), que mistura acertos e erros mesmo que o arquivo esteja
+# ordenado por resultado — e é determinística, para o professor conferir.
+def primeira_metade(coluna):
+    return coluna[::2]
 
 
-def _fechamento(pares_lidos, resultados, saida):
-    """As pendências do critério do slide 52, no formato dos outros labs."""
-    pendencias = []
-    if not pares_lidos:
-        pendencias.append(
-            "os três pares do passo 4 ainda não foram conferidos — rode com "
-            "--pares (ex.: --pares 4,9 22,77 150,181)")
-    elif len(resultados) < 3:
-        pendencias.append(
-            f"conferi {len(resultados)} par(es); o slide 52 pede TRÊS")
-    corpo = saida.read_text(encoding="utf-8") \
-        if saida.is_file() else ""
-    # R: seguido de texto na mesma linha OU na linha seguinte conta como
-    # respondido; R: seguido de linha vazia, não.
-    marcados = 0
-    linhas = corpo.splitlines()
-    for posicao, linha in enumerate(linhas):
-        alvo = linha.strip()
-        seguinte = linhas[posicao + 1].strip() if posicao + 1 < len(linhas) else ""
-        if alvo.startswith("R:") and (alvo[2:].strip() or seguinte):
-            marcados += 1
-    esperadas = 4 + (1 if pares_lidos else 0)
-    if marcados < esperadas:
-        obrigatorias = "as quatro perguntas do slide 53 e o caso em que o mapa enganou"
-        if not pares_lidos:
-            obrigatorias = "as quatro perguntas do slide 53"
-        pendencias.append(
-            f"faltam respostas no pares-conferidos.md ({marcados} de "
-            f"{esperadas}: {obrigatorias})")
-    return pendencias
+# TAREFA 3 — o fator de crescimento da largura: largura da metade dividido
+# pela largura do conjunto inteiro. O slide 15 prevê um valor próximo de
+# raiz de dois (1,4142) — e não o dobro.
+def razao_de_larguras(largura_inteira, largura_metade):
+    return largura_metade / largura_inteira
+# =============================================================================
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="O mapa do meu domínio (slides 52 e 53 do D3-E2).")
-    parser.add_argument("conjunto", nargs="?", default="manutencao",
-                        help="manutencao, generico ou o caminho base do SEU domínio")
-    parser.add_argument("--semente", type=int, default=SEMENTE_PADRAO,
-                        help="a semente do método de vizinhança (declarada na figura)")
-    parser.add_argument("--sem-normalizar", action="store_true",
-                        help="reduzir sobre os vetores crus (slide 55: a escolha "
-                             "muda o mapa e precisa estar registrada)")
-    parser.add_argument("--pares", nargs="+", default=[], metavar="I,J",
-                        help="três pares escolhidos no mapa, ex.: --pares "
-                             "4,9 22,77 150,181")
-    parser.add_argument("--novo", type=int, default=None,
-                        help="índice de um vetor tratado como NOVO (pergunta 4 do slide 53)")
-    parser.add_argument("--saida", default="pares-conferidos.md",
-                        help="arquivo de conferência a escrever")
+        description="O intervalo do meu número (slide 20 do D3-E3).")
+    parser.add_argument("conjunto", nargs="?", default="acertos.csv",
+                        help="arquivo de acertos (uma coluna por variante)")
+    parser.add_argument("--demo", action="store_true",
+                        help="usa a demonstração do kit (60 casos)")
+    parser.add_argument("--saida", default="anotacoes-intervalo.md",
+                        help="arquivo de anotações a escrever")
     argumentos = parser.parse_args()
 
-    frases, matriz = carregar(argumentos.conjunto)
-    prontos = preparar(matriz, normalizar=not argumentos.sem_normalizar)
-
-    pontos_pca, modelo = reduzir_pca(prontos)
-    pontos_tsne = reduzir_vizinhanca(prontos, argumentos.semente)
-
-    figura = desenhar(pontos_pca, pontos_tsne, argumentos.conjunto,
-                      normalizar=not argumentos.sem_normalizar,
-                      semente=argumentos.semente)
-    csv = _pontos_csv(pontos_pca, pontos_tsne, frases)
-
-    normalizacao = "normalizado" if not argumentos.sem_normalizar else "SEM normalizar"
-    print("== Laboratório 04 — o mapa do meu domínio")
-    print(f"conjunto: {argumentos.conjunto} · {len(frases)} frases · "
-          f"{matriz.shape[1]} dimensões · {normalizacao} (slide 55)")
-    print(f"métodos: componentes principais (determinístico) · "
-          f"vizinhança (t-SNE, semente {argumentos.semente} — declarada na figura)")
-    print(f"mapas: {figura} (índices anotados) · pontos: {csv}")
-    print()
-
-    pares_lidos = []
-    if argumentos.pares:
-        pares_lidos = _ler_pares(argumentos.pares)
-        fora = [p for par in pares_lidos for p in par if not 0 <= p < len(frases)]
-        if fora:
-            raise SystemExit(
-                f"índice fora do conjunto: {fora} — os índices vão de 0 a "
-                f"{len(frases) - 1} (veja {csv}).")
-        print("conferência (passo 4 do slide 52) — o cosseno ORIGINAL de "
-              "cada par escolhido no mapa:")
-        resultados = conferir_pares(pares_lidos, prontos)
-        if any(valor is None for _, valor in resultados):
-            raise SystemExit(
-                "A TAREFA 1 (a sua similaridade de cosseno) está em branco — "
-                "procure a TAREFA 1 no esqueleto.py; sem ela a conferência "
-                "do slide 52 não roda.")
+    if argumentos.demo:
+        nomes, vetores = carregar_demo()
+        origem = "demonstração do kit (60 casos, tabela do slide 8 do D3-E4)"
     else:
-        resultados = []
-        print("próximo passo: escolha no mapa três pares de pontos VIZINHOS "
-              "e confira (o passo 4 do slide 52), por exemplo:")
-        print(f"  python esqueleto.py {argumentos.conjunto} "
-              "--pares 4,9 22,77 150,181")
+        nomes, vetores = carregar(argumentos.conjunto)
+        origem = str(argumentos.conjunto)
+
+    if intervalo_da_variante(vetores[0]) is None:
+        raise SystemExit(
+            "As TAREFAS 1, 2 e 3 ainda estão em branco — procure a marca "
+            "TAREFA no esqueleto.py e complete as três funções.")
+
+    print("== Laboratório 05 — o intervalo do meu número")
+    print(f"origem: {origem} · semente {SEMENTE} · nível {NIVEL}")
     print()
 
-    if argumentos.novo is not None:
-        indice = argumentos.novo
-        if not 0 <= indice < len(frases):
-            raise SystemExit(f"índice --novo fora do conjunto: {indice}")
-        ponto = posicionar_novo(prontos[indice], modelo)
-        if ponto is None:
-            raise SystemExit(
-                "A TAREFA 2 (a projeção do vetor novo) está em branco — "
-                "procure a TAREFA 2 no esqueleto.py.")
-        print(f"o vetor {indice} tratado como NOVO (pergunta 4 do slide 53):")
-        print(f"  componentes principais: transformação FIXA — projeta e "
-              f"acabou: ({ponto[0]:.3f}, {ponto[1]:.3f})")
-        print("  vizinhança: não há posição pronta — para incluí-lo, o mapa "
-              "INTEIRO seria refeito")
+    resumo_inteiro, resumo_metade = {}, {}
+    razoes = []
+    for nome, coluna in zip(nomes, vetores):
+        calculo = intervalo_da_variante(coluna)
+        metade = primeira_metade(coluna)
+        calculo_metade = intervalo_da_variante(metade)
+        resumo_inteiro[nome] = (len(coluna), calculo)
+        resumo_metade[nome] = (len(metade), calculo_metade)
+        razao = razao_de_larguras(calculo.largura, calculo_metade.largura)
+        razoes.append(razao)
+        print(f"{nome}:")
+        print(f"  inteiro ({len(coluna)} casos): taxa "
+              f"{calculo.estimativa:.4f} · intervalo "
+              f"[{calculo.inferior:.4f}; {calculo.superior:.4f}] · largura "
+              f"{calculo.largura:.4f}")
+        print(f"  metade   ({len(metade)} casos): taxa "
+              f"{calculo_metade.estimativa:.4f} · intervalo "
+              f"[{calculo_metade.inferior:.4f}; {calculo_metade.superior:.4f}]"
+              f" · largura {calculo_metade.largura:.4f}")
+        print(f"  a largura cresceu ×{razao:.2f}")
         print()
 
+    media_das_razoes = sum(razoes) / len(razoes)
+    print(f"razão média das larguras: ×{media_das_razoes:.2f} — perto de "
+          f"raiz de dois ({RAIZ_DE_DOIS:.4f}), e não do dobro: é o erro "
+          "padrão encolhendo com a raiz de n (slide 15)")
+    print()
+
     saida = Path(argumentos.saida)
-    if saida.name == "pares-conferidos.md" and saida.exists():
-        alternativa = saida.with_name("pares-conferidos-novo.md")
+    if saida.name == "anotacoes-intervalo.md" and saida.exists():
+        alternativa = saida.with_name("anotacoes-intervalo-novo.md")
         destino, aviso = alternativa, (
-            f"{saida} já existe e foi PRESERVADO; a execução nova está em "
+            f"{saida} já existe e foi PRESERVADO; as medidas novas estão em "
             f"{alternativa}.")
     else:
         destino, aviso = saida, ""
-    destino.write_text(
-        _documento(argumentos.conjunto, matriz.shape[1],
-                   normalizar=not argumentos.sem_normalizar,
-                   semente=argumentos.semente, resultados=resultados),
-        encoding="utf-8", newline="\n")
+    destino.write_text(_documento(origem, nomes, resumo_inteiro,
+                                  resumo_metade, media_das_razoes),
+                       encoding="utf-8", newline="\n")
     if aviso:
         print(aviso)
-    print(f"conferência: {destino} — anote nele as quatro respostas do "
-          "slide 53 e o caso em que o mapa enganou, e rode "
-          "python -m pytest teste.py -q")
-    pendencias = _fechamento(pares_lidos, resultados, destino)
-    if pendencias:
-        print()
-        print("pendências do critério do slide 52:")
-        for pendencia in pendencias:
-            print(f"  - {pendencia}")
+    print(f"anotações: {destino} — os números já estão lá (com a semente); "
+          "responda as quatro perguntas e rode python teste.py")
+
+
+def _documento(origem, nomes, resumo_inteiro, resumo_metade, media_razoes):
+    partes = [
+        "# Anotações — Laboratório 05, o intervalo do meu número",
+        "",
+        f"Origem: {origem} · semente {SEMENTE} · nível {NIVEL} — o passo 5",
+        "do slide 20, registrado sem ninguém copiar nada à mão.",
+        "",
+        "| variante | casos | taxa | intervalo 95% | largura |",
+        "|---|---:|---:|---|---:|",
+    ]
+    for nome in nomes:
+        n, calculo = resumo_inteiro[nome]
+        partes.append(
+            f"| {nome} | {n} | {calculo.estimativa:.4f} | "
+            f"[{calculo.inferior:.4f}; {calculo.superior:.4f}] | "
+            f"{calculo.largura:.4f} |")
+        n_m, metade = resumo_metade[nome]
+        partes.append(
+            f"| {nome} (metade) | {n_m} | {metade.estimativa:.4f} | "
+            f"[{metade.inferior:.4f}; {metade.superior:.4f}] | "
+            f"{metade.largura:.4f} |")
+
+    partes += [
+        "",
+        "A largura com metade dos casos cresceu, para cada variante; a "
+        f"razão média foi ×{media_razoes:.2f}, perto de raiz de dois "
+        f"({RAIZ_DE_DOIS:.4f}) — e não perto do dobro: é o erro padrão "
+        "encolhendo com a raiz de n (slide 15). A razão de CADA variante "
+        "oscila em volta do valor previsto, porque percentil de reamostragem "
+        "em dados de 0 e 1 anda em degraus.",
+        "",
+        "## As quatro perguntas do slide 21",
+        "",
+        "**1. Qual a largura do intervalo da sua métrica principal?**",
+        "",
+        "R:",
+        "",
+        "**2. Os intervalos das duas variantes se sobrepõem?**",
+        "",
+        "R:",
+        "",
+        "**3. Com metade dos casos, quanto a largura cresceu?**",
+        "",
+        "R:",
+        "",
+        "**4. O que essa largura permite afirmar ao seu cliente?**",
+        "",
+        "R:",
+        "",
+    ]
+    return "\n".join(partes)
 
 
 if __name__ == "__main__":
