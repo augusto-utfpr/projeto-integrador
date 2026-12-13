@@ -18,7 +18,7 @@ intervalo, com o nível; (3) sobre quantos casos, e como obtidos;
 (4) o que isso permite ou não permite decidir. O formato está no
 slide 11. Escreva a SUA frase, com os números acima:
 
-R: A versão `alerta_desgaste` acertou 24 casos a mais que a `linha_de_base`, +40,00 pontos percentuais no acerto do nível de risco, com intervalo de 95% de [+23,33; +55,04] pontos (semente 20260901), sobre 60 casos pareados reais do AI4I 2020 (30 da reserva da D2 e 30 novos; 34 pares discordantes, teste qui-quadrado aproximado, p < 0,0001); como o intervalo é todo positivo, a melhoria não parece acaso e vale trocar se o custo dos 9 alarmes falsos compensar e o ganho se confirmar em casos novos fora dos 30 da D2.
+R: Na métrica primária (nota F1 para falhas), a versão `alerta_desgaste` teve diferença de -7,67 pontos percentuais (0,7805 contra 0,8571), com intervalo de 95% de [-29,04; +13,03] pontos (semente 20260901), que inclui o zero. No acerto do nível de risco (`acertos.csv`), ela acertou 24 registros a mais que a `linha_de_base` (+40,00 pontos percentuais), com intervalo exploratório de 95% de [+23,33; +55,04] pontos, sobre 60 registros pareados do conjunto AI4I 2020 (usados como substitutos de ordens de serviço, em seis blocos seguidos; 34 pares discordantes, teste qui-quadrado aproximado, p < 0,0001). Como o intervalo da nota F1 inclui o zero, a leitura de `acertos.csv` é exploratória pela dependência entre blocos e houve 9 alarmes falsos (2,25 por falha extra, acima do limite de 2,0), a decisão é não trocar de versão agora e confirmar em registros independentes no conjunto de espera da disciplina 7.
 
 ## As quatro perguntas do slide 7
 
@@ -29,4 +29,4 @@ R: A versão `alerta_desgaste` acertou 24 casos a mais que a `linha_de_base`, +4
 3. **Qual é o intervalo da diferença, e ele inclui zero?**
    O intervalo de 95% da diferença é `[+23,33; +55,04]` pontos percentuais (semente `20260901`), e ele **não inclui o zero** (é todo positivo).
 4. **Qual seria a sua recomendação a quem paga a conta?**
-   Recomendo trocar para a `alerta_desgaste` se o custo de lidar com mais alarmes falsos compensar: ela melhorou em `+40,00` pontos percentuais o acerto do nível de risco (faixa de `+23,33` a `+55,04` pontos) e pegou todas as 16 falhas, mas gerou 9 alarmes falsos em ferramentas gastas; também vale validar em casos novos fora dos 30 primeiros que inspiraram a regra.
+   Recomendo não trocar de versão agora. Na métrica primária (nota F1), o intervalo de 95% (`[-29,04; +13,03]` pontos) inclui o zero, e o ganho de `+40,00` pontos no acerto do nível de risco (`[+23,33; +55,04]`) é uma leitura exploratória porque os 60 registros do AI4I 2020 vêm em seis blocos seguidos. Além disso, a `alerta_desgaste` gerou 9 alarmes falsos (2,25 por falha extra, acima do limite de 2,0). Antes de trocar, vale confirmar o desempenho em registros independentes no conjunto de espera da disciplina 7.
