@@ -1,25 +1,24 @@
-"""Testes do Laboratório 01 — a prova de que a conta está certa.
+"""Testes do Laboratório 02 — a prova de que a descida desce.
 
 Como usar (da pasta do laboratório):
     python -m pytest teste.py -q
 
 O que cada família confere:
 
-  1. O COSENO (TAREFA 1) — valores conhecidos: o exemplo do slide 14,
-     vetores iguais, vetores perpendiculares;
-  2. A EUCLIDIANA (TAREFA 2) — a norma da diferença, com o mesmo exemplo;
-  3. A ORDENAÇÃO (TAREFA 3) — sobre uma matriz pequena de ordem conhecida,
-     do mais parecido ao menos parecido;
-  4. O CONJUNTO DO PACOTE — os arquivos de vetores carregam alinhados
-     (frases e vetores na mesma quantidade — FONTE.md).
+  1. OS DADOS — nascem sempre iguais (semente 7), a partir dos pesos
+     conhecidos que o enunciado declara;
+  2. A CONVERGÊNCIA — com taxa 0,1 a perda desce e estabiliza e os pesos
+     encontrados chegam perto dos que geraram os dados (o critério do
+     slide 10);
+  3. A PACIÊNCIA — com taxa 0,001 a perda ainda está caindo quando os 200
+     passos acabam e os pesos ficam longe (a linha "baixa demais" do
+     slide 12);
+  4. A DIVERGÊNCIA — com taxa 1,5 a perda sobe sem controle e vira valor
+     não numérico (a linha "alta demais" do slide 12); com passos
+     suficientes, o `inf` vira `nan` (slide 13).
 
-A quinta verificação está escondida na 3: sobre vetores NORMALIZADOS, a
-ordenação por cosseno e a ordenação por euclidiana (ao contrário) têm de
-ser a mesma — é o detalhe do slide 17 que explica por que sistemas de
-busca normalizam tudo na entrada.
-
-Se os testes falham citando `...` (Ellipsis), as TAREFAS ainda estão em
-branco — esse é o estado de partida.
+Se o teste falha com um `TypeError` citando `...` (Ellipsis), as duas
+TAREFAS do esqueleto ainda estão em branco — esse é o estado de partida.
 """
 
 from __future__ import annotations
@@ -38,76 +37,81 @@ esqueleto = importlib.util.module_from_spec(_spec)
 sys.modules["esqueleto"] = esqueleto
 _spec.loader.exec_module(esqueleto)  # type: ignore[union-attr]
 
-# Os dois vetores do slide 14 do D3-E1.
-A_DO_SLIDE = np.array([2.0, 1.0, 0.0])
-B_DO_SLIDE = np.array([1.0, 3.0, 1.0])
-COSENO_DO_SLIDE = 5.0 / (math.sqrt(5.0) * math.sqrt(11.0))   # ≈ 0,6742
 
-# Matriz pequena com ordenação conhecida (TAREFA 3): cossenos
-# (1,2)=0,96 · (0,2)=0,80 · (0,1)=0,60 · (1,3)=−0,60 · (2,3)=−0,80 · (0,3)=−1
-MATRIZ_PEQUENA = np.array([[1.0, 0.0],
-                           [0.6, 0.8],
-                           [0.8, 0.6],
-                           [-1.0, 0.0]])
+# --- 1. os dados -------------------------------------------------------------
+
+def test_os_dados_nascem_sempre_iguais():
+    x1, y1 = esqueleto.gerar_dados()
+    x2, y2 = esqueleto.gerar_dados()
+    assert np.array_equal(x1, x2) and np.array_equal(y1, y2), (
+        "os dados mudaram entre duas gerações — a semente dos dados não está "
+        "fixada (regra do curso: todo número é reproduzível)")
 
 
-# --- 1. o cosseno ------------------------------------------------------------
-
-def test_o_cosseno_reproduz_o_exemplo_do_slide():
-    valor = esqueleto.similaridade_cosseno(A_DO_SLIDE, B_DO_SLIDE)
-    assert valor is not None, "a TAREFA 1 ainda está em branco"
-    assert abs(valor - COSENO_DO_SLIDE) < 1e-9, (
-        f"deu {valor:.6f}; o esperado é {COSENO_DO_SLIDE:.6f} "
-        "(produto escalar dividido pelas duas normas)")
-
-
-def test_vetores_iguais_tem_cosseno_1_e_perpendiculares_tem_0():
-    assert abs(esqueleto.similaridade_cosseno(A_DO_SLIDE, A_DO_SLIDE) - 1.0) < 1e-9
-    assert abs(esqueleto.similaridade_cosseno(
-        np.array([1.0, 0.0]), np.array([0.0, 3.0]))) < 1e-9
+def test_os_dados_nascem_dos_pesos_conhecidos():
+    x, y = esqueleto.gerar_dados()
+    inclinacao, intersecao = np.polyfit(x, y, 1)
+    assert abs(inclinacao - esqueleto.W_VERDADEIRO) < 0.1, (
+        f"o ajuste da amostra deu w={inclinacao:.4f}, longe do "
+        f"{esqueleto.W_VERDADEIRO} declarado — os dados não condizem com a "
+        "história do enunciado")
+    assert abs(intersecao - esqueleto.B_VERDADEIRO) < 0.2
 
 
-# --- 2. a euclidiana -----------------------------------------------------------
+# --- 2. a convergência (taxa 0,1) ---------------------------------------------
 
-def test_a_euclidiana_e_a_norma_da_diferenca():
-    valor = esqueleto.distancia_euclidiana(A_DO_SLIDE, B_DO_SLIDE)
-    assert valor is not None, "a TAREFA 2 ainda está em branco"
-    assert abs(valor - math.sqrt(6.0)) < 1e-9, (
-        f"deu {valor:.6f}; o esperado é {math.sqrt(6.0):.6f}")
-    assert esqueleto.distancia_euclidiana(A_DO_SLIDE, A_DO_SLIDE) == 0.0
-
-
-# --- 3. a ordenação --------------------------------------------------------------
-
-def test_a_ordenacao_por_cosseno_e_do_mais_parecido_ao_menos():
-    pares = esqueleto.pares_ordenados(MATRIZ_PEQUENA)
-    assert pares is not None, "a TAREFA 3 ainda está em branco"
-    esperado = [(1, 2), (0, 2), (0, 1), (1, 3), (2, 3), (0, 3)]
-    obtido = [tuple(par) for par, _ in pares]
-    assert obtido == esperado, (
-        f"a ordem veio {obtido}; a esperada é {esperado} — a ordenação tem "
-        "de ir da similaridade MAIS ALTA para a MAIS BAIXA")
-    valores = [valor for _, valor in pares]
-    assert valores == sorted(valores, reverse=True)
+def test_com_taxa_0_1_a_perda_desce_e_estabiliza():
+    x, y = esqueleto.gerar_dados()
+    w, b, perdas = esqueleto.descida(x, y, taxa=0.1, passos=200)
+    assert len(perdas) == 200
+    assert perdas[-1] < perdas[0] / 1000, (
+        "a perda não caiu duas ordens de grandeza — confira o sinal e o "
+        "fator 2 das derivadas")
+    cauda = perdas[-20:]
+    assert max(cauda) - min(cauda) < perdas[-1] / 10, (
+        "a perda não estabilizou no fim da descida")
 
 
-def test_sobre_vetores_normalizados_cosseno_e_euclidiana_ordem_igual():
-    rng = np.random.default_rng(7)
-    matriz = rng.normal(size=(6, 5))
-    unitarios = matriz / np.linalg.norm(matriz, axis=1, keepdims=True)
-    por_cosseno = [tuple(par) for par, _ in esqueleto.pares_ordenados(unitarios)]
-    por_euclidiana = sorted(
-        (tuple(par) for par, _ in esqueleto.pares_ordenados(unitarios)),
-        key=lambda par: esqueleto.distancia_euclidiana(
-            unitarios[par[0]], unitarios[par[1]]))
-    assert por_cosseno == por_euclidiana, (
-        "sobre vetores normalizados as duas ordenações devem coincidir "
-        "(slide 17)")
+def test_com_taxa_0_1_os_pesos_chegam_perto_dos_verdadeiros():
+    x, y = esqueleto.gerar_dados()
+    w, b, _ = esqueleto.descida(x, y, taxa=0.1, passos=200)
+    assert abs(float(w) - esqueleto.W_VERDADEIRO) < 0.05, (
+        f"w ficou em {float(w):.4f}; o que gerou os dados é "
+        f"{esqueleto.W_VERDADEIRO}")
+    assert abs(float(b) - esqueleto.B_VERDADEIRO) < 0.2
 
 
-# --- 4. o conjunto do pacote -------------------------------------------------------
+# --- 3. a paciência (taxa 0,001) -----------------------------------------------
 
-def test_os_arquivos_do_pacote_carregam_alinhados():
-    frases, matriz = esqueleto.carregar(esqueleto.CONJUNTO)
-    assert len(frases) == len(matriz) == 200
-    assert matriz.shape[1] == 384
+def test_com_taxa_0_001_nao_estabiliza_em_200_passos():
+    x, y = esqueleto.gerar_dados()
+    _, _, perdas = esqueleto.descida(x, y, taxa=0.001, passos=200)
+    assert all(math.isfinite(p) for p in perdas), (
+        "com taxa baixa a perda não pode estourar")
+    assert perdas[-1] > 1000, (
+        "com taxa 0,001 a perda convergiu nos 200 passos — os dados mudaram? "
+        "o sintoma esperado é 'devagar demais'")
+    assert perdas[-1] < perdas[99], (
+        "com taxa 0,001 a perda deveria AINDA estar caindo no passo 200")
+
+
+# --- 4. a divergência (taxa 1,5) -------------------------------------------------
+
+def test_com_taxa_1_5_a_perda_diverge_de_forma_visivel():
+    x, y = esqueleto.gerar_dados()
+    with np.errstate(over="ignore", invalid="ignore"):
+        _, _, perdas = esqueleto.descida(x, y, taxa=1.5, passos=200)
+    assert perdas[9] > perdas[0] * 100, (
+        "com taxa 1,5 a perda deveria disparar já nas primeiras dezenas de "
+        "passos — confira se as derivadas não invertem o sinal")
+    assert not math.isfinite(perdas[-1]), (
+        f"a última perda foi {perdas[-1]!r}; o sintoma do slide 12 é a perda "
+        "subir até virar 'inf'/'nan'")
+
+
+def test_com_passos_suficientes_o_inf_vira_nan():
+    x, y = esqueleto.gerar_dados()
+    with np.errstate(over="ignore", invalid="ignore"):
+        _, _, perdas = esqueleto.descida(x, y, taxa=1.5, passos=350)
+    assert any(math.isnan(p) for p in perdas), (
+        "o 'vira não é número' do slide 13 não aconteceu nem em 350 passos")

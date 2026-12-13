@@ -1,134 +1,97 @@
-"""Laboratório 01 — os vetores do meu domínio.
+"""Laboratório 02 — a descida à mão.
 
-O esqueleto já carrega os vetores e já imprime a ordenação; o que falta é a
-CONTA: as duas medidas de comparação (slides 16 e 17) e a ordenação de todos
-os pares por cosseno. São as TAREFAS 1, 2 e 3, poucas linhas cada uma.
+O coração deste arquivo é a função `descida`, que é o código do slide 9 do
+D3-E2 com DUAS linhas em branco — as duas derivadas. Foi esse código que a
+turma acabou de ver; complete as duas linhas e rode. Nada mais precisa ser
+escrito: os dados, o laço e a impressão da curva já estão prontos.
 
 Como usar:
-    1. complete as TAREFAS 1, 2 e 3;
-    2. rode:  python esqueleto.py
-    3. troque a linha NORMALIZAR para True e rode de novo — a comparação
-       "com e sem normalizar" (slide 18) é ESTA linha, e não código novo;
-    4. escolha DOIS pares que surpreenderam e anote-os em
-       `pares-surpreendentes.md` — eles voltam na D7 (slide 19);
+    1. complete as TAREFAS 1 e 2 (as duas derivadas, exatamente como no slide 9);
+    2. rode:  python esqueleto.py            (taxa padrão 0,1)
+    3. experimente as taxas do slide 12:
+       python esqueleto.py --taxa 0.001
+       python esqueleto.py --taxa 1.5
+    4. preencha `anotacoes.md` com a última linha de cada taxa e as respostas;
     5. quando estiver pronto:  python -m pytest teste.py -q
 
-O conjunto padrão é o de manutenção (`dados/manutencao`). Se o seu domínio
-não estiver no pacote, use a reserva: mude a linha CONJUNTO para
-"dados/generico" (o arquivo de frases e o de vetores trocam juntos).
-Nenhuma rede é chamada: os vetores já vêm calculados (ver FONTE.md).
+Os dados nascem de pesos CONHECIDOS (`W_VERDADEIRO` e `B_VERDADEIRO`, com
+semente fixada) — é o que permite conferir se a descida chegou perto do
+valor certo (slide 10, passo 4).
 """
 
-from itertools import combinations
-from pathlib import Path
+import argparse
 
 import numpy as np
 
-# --- configuração (são estas linhas, e não código novo) ----------------------
-CONJUNTO = "dados/manutencao"  # a reserva do pacote: "dados/generico"
-NORMALIZAR = True             # a comparação com/sem normalização é AQUI (slide 13)
-QUANTOS = 50                   # quantos pares imprimir em cada extremo
+# --- os dados sintéticos: pesos conhecidos, semente fixada -------------------
+N = 100                    # pontos
+SEMENTE_DOS_DADOS = 7      # regra do curso: todo número é reproduzível
+SIGMA = 2.0                # dispersão de x
+W_VERDADEIRO = 300.0       # o peso w que gerou os dados
+B_VERDADEIRO = 5.0         # o peso b que gerou os dados
+SIGMA_DO_RUIDO = 1.0       # ruído em torno da reta
 
 
-def carregar(base: str):
-    """Lê o par `<base>-frases.txt` + `<base>-vetores.npy`, alinhados por
-    índice: a frase i tem o vetor i (ver FONTE.md do pacote). Procura a
-    partir da pasta corrente e, se não achar, da pasta do laboratório."""
-    caminho_frases = caminho_vetores = None
-    for raiz in (Path(), Path(__file__).resolve().parent):
-        if (raiz / f"{base}-frases.txt").is_file() \
-                and (raiz / f"{base}-vetores.npy").is_file():
-            caminho_frases = raiz / f"{base}-frases.txt"
-            caminho_vetores = raiz / f"{base}-vetores.npy"
-            break
-    if caminho_frases is None:
-        raise SystemExit(
-            f"Não encontrei {base}-frases.txt ou {base}-vetores.npy nem na "
-            "pasta corrente nem na pasta do laboratório. Extraia o pacote "
-            "inteiro (a pasta dados/ viaja junto) ou ajuste a linha "
-            "CONJUNTO no topo do esqueleto.")
-    frases = [linha.strip() for linha in
-              caminho_frases.read_text(encoding="utf-8").splitlines()
-              if linha.strip()]
-    matriz = np.load(caminho_vetores)
-    if len(frases) != len(matriz):
-        raise SystemExit(
-            f"{len(frases)} frases contra {len(matriz)} vetores — os dois "
-            "arquivos estão desalinhados; não reordene um sem o outro.")
-    return frases, matriz
+def gerar_dados():
+    """Gera x e y a partir dos pesos conhecidos — o alvo da descida."""
+    rng = np.random.default_rng(SEMENTE_DOS_DADOS)
+    x = rng.normal(0.0, SIGMA, size=N)
+    y = W_VERDADEIRO * x + B_VERDADEIRO + rng.normal(0.0, SIGMA_DO_RUIDO, size=N)
+    return x, y
 
 
-def preparar(matriz: np.ndarray) -> np.ndarray:
-    """Aplica a escolha da linha NORMALIZAR — o resto do código não muda.
+def descida(x, y, taxa=0.1, passos=200, semente=42):
+    """O código do slide 9 do D3-E2, com as duas derivadas em branco.
 
-    Sem normalizar, o comprimento do vetor (frase longa) participa da
-    comparação; normalizado, sobra só a direção (slide 13).
+    As linhas marcadas como "encanamento do laboratório" só registram a
+    curva de perda — o slide 10 pede que ela seja guardada. A conta do
+    slide é exatamente a da função; as duas TAREFAS são as linhas que
+    faltam.
     """
-    if not NORMALIZAR:
-        return matriz
-    normas = np.linalg.norm(matriz, axis=1, keepdims=True)
-    return matriz / normas
+    rng = np.random.default_rng(semente)
+    w, b = rng.normal(size=2)
+    perdas = []                                   # encanamento do laboratório
+    for _ in range(passos):
+        erro = (w * x + b) - y            # resíduo
+        dw = 2 * np.mean(erro * x)        # TAREFA 1 — a derivada em w (slide 9)
+        db = 2 * np.mean(erro)            # TAREFA 2 — a derivada em b (slide 9)
+        w, b = w - taxa * dw, b - taxa * db
+        with np.errstate(over="ignore", invalid="ignore"):
+            perdas.append(float(np.mean(erro ** 2)))  # encanamento: a curva
+    return w, b, perdas              # o slide devolve (w, b); o lab junta a curva
 
 
-# =============================================================================
-# TAREFA 1 — a similaridade de cosseno (slide 16): o produto escalar dividido
-# pelo produto das duas normas. Duas linhas com np.dot e np.linalg.norm.
-def similaridade_cosseno(a, b):
-    produto = np.dot(a, b)
-    normas = np.linalg.norm(a) * np.linalg.norm(b)
-    if normas == 0:
-        raise ValueError("vetor de norma zero: a similaridade não se define")
-    return float(produto / normas)
-    
-# TAREFA 2 — a distância euclidiana (slide 17): a norma da diferença. Uma linha.
-def distancia_euclidiana(a, b):
-    return float(np.linalg.norm(a - b))
+def main():
+    parser = argparse.ArgumentParser(
+        description="Descida de gradiente à mão (slide 9 do D3-E2).")
+    parser.add_argument("--taxa", type=float, default=0.1,
+                        help="taxa de aprendizado (experimente 0.001, 0.1 e 1.5)")
+    parser.add_argument("--passos", type=int, default=200,
+                        help="quantidade de passos (o padrão do slide é 200)")
+    argumentos = parser.parse_args()
 
+    x, y = gerar_dados()
+    try:
+        # o estouro é o resultado esperado na taxa alta — sem alarme na tela
+        with np.errstate(over="ignore", invalid="ignore"):
+            w, b, perdas = descida(x, y, taxa=argumentos.taxa,
+                                   passos=argumentos.passos)
+    except TypeError:
+        raise SystemExit(
+            "A descida ainda tem as duas linhas em branco — procure as "
+            "TAREFAS 1 e 2 no esqueleto.py e complete-as antes de rodar.")
 
-# TAREFA 3 — a ordenação do slide 18: para TODO par de índices (i, j) com
-# i < j, calcule a similaridade de cosseno e devolva a lista de pares
-# [((i, j), valor), ...] ordenada da similaridade MAIS ALTA para a MAIS BAIXA.
-# (o módulo `itertools` já está importado lá em cima)
-def pares_ordenados(matriz):
-    pares = [((i, j), similaridade_cosseno(matriz[i], matriz[j]))
-            for i, j in combinations(range(len(matriz)), 2)]
-    pares.sort(key=lambda item: item[1], reverse=True)
-    return pares
-# =============================================================================
-
-
-def resumo(texto: str, n: int = 44) -> str:
-    return texto if len(texto) <= n else texto[: n - 1] + "…"
+    print(f"dados: {N} pontos · pesos que geraram: w={W_VERDADEIRO} "
+          f"b={B_VERDADEIRO} (semente dos dados {SEMENTE_DOS_DADOS})")
+    print(f"descida: taxa {argumentos.taxa} · {argumentos.passos} passos · "
+          f"semente 42")
+    for passo, perda in enumerate(perdas, start=1):
+        if passo == argumentos.passos:
+            print(f"passo {passo:4d} perda {perda:.6g} w {float(w):.6g} "
+                  f"b {float(b):.6g}")
+        else:
+            print(f"passo {passo:4d} perda {perda:.6g}")
 
 
 if __name__ == "__main__":
-    frases, matriz = carregar(CONJUNTO)
-    prontos = preparar(matriz)
-    pares = pares_ordenados(prontos)
-    if pares is None:
-        raise SystemExit(
-            "As TAREFAS 1, 2 e 3 ainda estão em branco — procure a marca "
-            "TAREFA no esqueleto.py e complete as três funções.")
-
-    print(f"conjunto: {CONJUNTO} · {len(frases)} frases · "
-          f"{matriz.shape[1]} dimensões")
-    print(f"normalizar: {NORMALIZAR}  (troque a linha NORMALIZAR e rode de "
-          f"novo — a comparação do slide 18 é esta linha)")
-    print()
-
-    pares = [(par, float(valor)) for par, valor in pares]
-    extremos = [("mais parecidos (por cosseno):", pares[:QUANTOS]),
-                ("mais distantes (por cosseno):", pares[-QUANTOS:][::-1])]
-    for titulo, fatia in extremos:
-        print(titulo)
-        for posicao, ((i, j), valor) in enumerate(fatia, start=1):
-            euclidiana = distancia_euclidiana(prontos[i], prontos[j])
-            distancia = f"{float(euclidiana):.4f}" if euclidiana is not None else "—"
-            print(f"  {posicao:2d}. cos {valor:.4f}  eucl {distancia}  "
-                  f"({i:3d}, {j:3d}) "
-                  f"\"{resumo(frases[i])}\" / \"{resumo(frases[j])}\"")
-        print()
-
-    print("agora: escolha DOIS pares que surpreenderam — um PRÓXIMO sem razão "
-          "aparente e um DISTANTE que deveria estar junto (slide 19) — e "
-          "anote-os em pares-surpreendentes.md. Eles voltam na D7.")
+    main()
