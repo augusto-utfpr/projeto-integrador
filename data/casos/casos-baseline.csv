@@ -1,0 +1,31 @@
+id_caso,udi,tipo,temperatura_ar,temperatura_processo,rotacao,torque,desgaste,acao_correta,falhou_depois,grupo
+U4383,4383,L,301.8,309.5,1525,39.6,227,medio,0,sem falha
+U4384,4384,L,301.7,309.5,1298,65.5,229,alto,1,falha explicada pelos sensores
+U4385,4385,L,301.8,309.6,1443,42.7,231,medio,0,sem falha
+U4386,4386,L,301.8,309.7,1442,45.3,233,alto,1,difícil: falha por sorteio
+U4387,4387,L,301.9,309.7,1719,31.9,0,medio,0,sem falha
+U4388,4388,L,302.0,309.8,1532,39.4,2,medio,0,sem falha
+U4389,4389,L,302.0,309.8,1701,27.2,4,medio,0,sem falha
+U4390,4390,M,302.1,310.0,1355,45.1,6,alto,1,falha explicada pelos sensores
+U4391,4391,M,302.2,310.1,1421,45.4,9,medio,0,sem falha
+U4392,4392,M,302.2,310.1,1368,51.6,12,alto,1,falha explicada pelos sensores
+U5488,5488,M,302.6,312.1,1611,39.9,210,medio,0,sem falha
+U5489,5489,L,302.7,312.2,1450,52.1,213,alto,1,falha explicada pelos sensores
+U5490,5490,L,302.6,312.1,1499,35.0,215,medio,0,atípico: falha aleatória marcada sem falha
+U5491,5491,L,302.6,312.1,1288,68.5,0,alto,1,falha explicada pelos sensores
+U5492,5492,M,302.7,312.2,1350,58.6,2,baixo,0,sem falha
+U5493,5493,M,302.9,312.4,1334,50.9,5,baixo,0,sem falha
+U5494,5494,L,302.8,312.4,1376,57.1,8,baixo,0,sem falha
+U5495,5495,L,302.8,312.4,1368,49.5,10,baixo,0,sem falha
+U5496,5496,H,302.9,312.5,1357,55.0,12,baixo,0,atípico: falha aleatória marcada sem falha
+U5497,5497,M,302.9,312.5,1924,24.0,17,baixo,0,sem falha
+U9010,9010,L,297.3,307.9,1579,34.4,193,medio,0,sem falha
+U9011,9011,L,297.2,307.9,1441,40.0,195,medio,0,sem falha
+U9012,9012,M,297.2,307.9,1530,35.9,197,medio,0,sem falha
+U9013,9013,L,297.2,308.0,1705,26.0,200,medio,0,sem falha
+U9014,9014,H,297.2,308.0,1435,43.0,202,medio,0,sem falha
+U9015,9015,M,297.2,308.1,1340,61.3,207,alto,1,falha explicada pelos sensores
+U9016,9016,L,297.2,308.1,1431,49.7,210,alto,1,atípico: falha sem tipo marcado
+U9017,9017,L,297.3,308.2,1396,52.7,212,alto,1,falha explicada pelos sensores
+U9018,9018,M,297.3,308.1,1369,52.0,214,medio,0,sem falha
+U9019,9019,L,297.3,308.1,1615,35.4,217,alto,1,difícil: falha por sorteio
