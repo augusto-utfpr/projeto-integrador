@@ -150,3 +150,9 @@ def _variavel(nome: str, padrao: str) -> str:
 
     valor = os.environ.get(nome, padrao)
     return valor if valor.strip() else padrao
+
+def ambiente(nome: str, padrao: str = "") -> str:
+    """Devolve o valor da variável, ou o padrão também quando ela vale `""`."""
+    import os
+    valor = os.environ.get(nome, "")
+    return valor if valor.strip() else padrao

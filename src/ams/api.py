@@ -29,6 +29,10 @@ def saude() -> dict[str, str]:
     """Endpoint de verificação: a API está de pé e em que modo está."""
     return {"status": "ok", "modo": "offline" if CONFIG.modo_offline else "online"}
 
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Alias de /saude usado pelo healthcheck do Docker Compose."""
+    return saude()
 
 @app.post("/avaliar", response_model=AvaliacaoRisco)
 def avaliar(ordem: OrdemServico) -> AvaliacaoRisco:
